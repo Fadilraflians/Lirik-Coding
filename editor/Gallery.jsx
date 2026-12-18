@@ -23,8 +23,9 @@ const greeting = () => {
   return h < 11 ? 'Selamat pagi' : h < 15 ? 'Selamat siang' : h < 19 ? 'Selamat sore' : 'Selamat malam';
 };
 
-export default function Gallery({go, renders}) {
+export default function Gallery({go, renders, auth}) {
   const toast = useToast();
+  const [showUserMenu, setShowUserMenu] = useState(false);
   const [list, setList] = useState(null);
   const [env, setEnv] = useState(null);
   const [q, setQ] = useState('');
@@ -206,6 +207,40 @@ export default function Gallery({go, renders}) {
           <IconBtn icon="download" tip="Pasang sebagai aplikasi di HP / Desktop" onClick={installApp} label="Install App" />
         ) : null}
         <IconBtn icon="folder" tip="Buka folder hasil render (out/)" onClick={() => api.open()} />
+        {auth?.user ? (
+          <div className="user-wrap">
+            <button className="user-pill" onClick={() => setShowUserMenu((v) => !v)} title={auth.user.email}>
+              <span className="user-av">{auth.user.name.slice(0, 1).toUpperCase()}</span>
+              <span className="user-nm">{auth.user.name}</span>
+              <Icon name="chevronDown" size={13} />
+            </button>
+            {showUserMenu ? (
+              <div className="menu user-menu" onMouseLeave={() => setShowUserMenu(false)}>
+                <div className="menu-label">
+                  <b>{auth.user.name}</b>
+                  <small>{auth.user.email}</small>
+                </div>
+                <button
+                  onClick={() => {
+                    setShowUserMenu(false);
+                    auth.logout();
+                  }}
+                >
+                  <Icon name="logout" size={14} /> Keluar
+                </button>
+              </div>
+            ) : null}
+          </div>
+        ) : (
+          <div className="auth-btns">
+            <button className="ghost small" onClick={() => auth?.open('login')}>
+              Masuk
+            </button>
+            <button className="ghost small auth-reg-btn" onClick={() => auth?.open('register')}>
+              Daftar
+            </button>
+          </div>
+        )}
         <button className="btn-render" onClick={() => setShowNew(true)} title="Video baru (N)">
           <Icon name="plus" size={17} /> Video baru
         </button>

@@ -302,6 +302,18 @@ const P = {
       <path d="M8.6 8.4 20 17M8.6 15.6 20 7" />
     </>
   ),
+  user: (
+    <>
+      <circle cx="12" cy="8.5" r="3.5" />
+      <path d="M5 19.5c0-3.3 3.1-5.5 7-5.5s7 2.2 7 5.5" />
+    </>
+  ),
+  logout: (
+    <>
+      <path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4" />
+      <path d="m15 16 4-4-4-4M19 12H9" />
+    </>
+  ),
 };
 
 export const Icon = ({name, size = 18, stroke = 1.8, style}) => (

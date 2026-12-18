@@ -38,6 +38,52 @@ const staticSummary = async (id) => {
   };
 };
 
+const sha256 = async (txt) => {
+  if (globalThis.crypto?.subtle) {
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(txt));
+    return Array.from(new Uint8Array(buf))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+  }
+  return btoa(unescape(encodeURIComponent(txt)));
+};
+
+const localAuthRegister = async ({name, email, password}) => {
+  const nm = String(name || '').trim();
+  const em = String(email || '').trim().toLowerCase();
+  const pw = String(password || '');
+  if (nm.length < 2) throw new Error('Nama lengkap minimal 2 karakter');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) throw new Error('Format email tidak valid');
+  if (pw.length < 6) throw new Error('Password minimal 6 karakter');
+  const users = JSON.parse(localStorage.getItem('ls_auth_users') || '[]');
+  if (users.some((u) => u.email === em)) throw new Error('Email ini sudah terdaftar');
+  const salt = Math.random().toString(36).slice(2, 12);
+  const hash = await sha256(`${salt}:${pw}`);
+  const user = {id: `u_${Date.now()}`, name: nm, email: em, createdAt: Date.now()};
+  users.push({...user, salt, hash});
+  localStorage.setItem('ls_auth_users', JSON.stringify(users));
+  const token = `local_${Math.random().toString(36).slice(2)}`;
+  localStorage.setItem('ls_auth_token', token);
+  localStorage.setItem('ls_auth_user', JSON.stringify(user));
+  return {user, token};
+};
+
+const localAuthLogin = async ({email, password}) => {
+  const em = String(email || '').trim().toLowerCase();
+  const pw = String(password || '');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em) || !pw) throw new Error('Email dan password wajib diisi');
+  const users = JSON.parse(localStorage.getItem('ls_auth_users') || '[]');
+  const found = users.find((u) => u.email === em);
+  if (!found) throw new Error('Email atau password salah');
+  const hash = await sha256(`${found.salt}:${pw}`);
+  if (hash !== found.hash) throw new Error('Email atau password salah');
+  const user = {id: found.id, name: found.name, email: found.email, createdAt: found.createdAt};
+  const token = `local_${Math.random().toString(36).slice(2)}`;
+  localStorage.setItem('ls_auth_token', token);
+  localStorage.setItem('ls_auth_user', JSON.stringify(user));
+  return {user, token};
+};
+
 export const api = {
   env: async () => {
     const r = await fetch('/api/env').catch(() => null);
@@ -70,6 +116,50 @@ export const api = {
   },
   saveTiming: (id, timing) => json('POST', `/api/projects/${id}/timing`, {timing}),
   still: (id, frame) => json('POST', `/api/projects/${id}/still`, {frame}),
+  // ---- autentikasi (server lokal atau fallback localStorage di Vercel)
+  authMe: async () => {
+    const token = localStorage.getItem('ls_auth_token') || '';
+    if (!token) return {user: null};
+    const r = await fetch('/api/auth/me', {headers: {Authorization: `Bearer ${token}`}}).catch(() => null);
+    if (r && r.ok && isJsonRes(r)) return r.json();
+    const s = localStorage.getItem('ls_auth_user');
+    return {user: s ? JSON.parse(s) : null};
+  },
+  authRegister: async ({name, email, password}) => {
+    const r = await fetch('/api/auth/register', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({name, email, password}),
+    }).catch(() => null);
+    if (r && isJsonRes(r)) {
+      const res = await j(r);
+      localStorage.setItem('ls_auth_token', res.token);
+      localStorage.setItem('ls_auth_user', JSON.stringify(res.user));
+      return res;
+    }
+    return localAuthRegister({name, email, password});
+  },
+  authLogin: async ({email, password}) => {
+    const r = await fetch('/api/auth/login', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({email, password}),
+    }).catch(() => null);
+    if (r && isJsonRes(r)) {
+      const res = await j(r);
+      localStorage.setItem('ls_auth_token', res.token);
+      localStorage.setItem('ls_auth_user', JSON.stringify(res.user));
+      return res;
+    }
+    return localAuthLogin({email, password});
+  },
+  authLogout: async () => {
+    const token = localStorage.getItem('ls_auth_token') || '';
+    localStorage.removeItem('ls_auth_token');
+    localStorage.removeItem('ls_auth_user');
+    if (token) await fetch('/api/auth/logout', {method: 'POST', headers: {Authorization: `Bearer ${token}`}}).catch(() => null);
+    return {ok: true};
+  },
   renders: async () => {
     const r = await fetch('/api/renders').catch(() => null);
     if (r && r.ok && isJsonRes(r)) return r.json();

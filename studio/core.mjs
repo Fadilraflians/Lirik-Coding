@@ -1,5 +1,6 @@
 // Lyric Video Studio — logika inti (dipakai server editor / vite.config.js DAN CLI studio/cli.mjs)
 import {spawn, spawnSync} from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -11,6 +12,8 @@ export const TRASH_DIR = path.join(ROOT, '.studio', 'trash');
 export const OUT_DIR = path.join(ROOT, 'out');
 const INDEX_FILE = path.join(ROOT, 'src', 'projects.json');
 const SETTINGS_FILE = path.join(ROOT, '.studio', 'settings.json');
+const USERS_FILE = path.join(ROOT, '.studio', 'users.json');
+const SESSIONS_FILE = path.join(ROOT, '.studio', 'sessions.json');
 const IS_WIN = process.platform === 'win32';
 
 export const THEMES = ['dawn', 'neon', 'ocean', 'ember', 'mono', 'tiktok'];
@@ -683,6 +686,78 @@ export const cancelStyleAnalysis = (token) => {
   if (j?.proc) {
     j.state = 'cancelled';
     killTree(j.proc);
+  }
+  return {ok: true};
+};
+
+// ------------------------------------------------------------------ autentikasi (register / login / sesi)
+const hashPassword = (password, saltHex) => crypto.scryptSync(String(password), saltHex, 64).toString('hex');
+const publicUser = (u) => ({id: u.id, name: u.name, email: u.email, createdAt: u.createdAt});
+const normEmail = (e) => String(e || '').trim().toLowerCase();
+const isEmail = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
+const createSession = (userId) => {
+  const token = crypto.randomBytes(24).toString('hex');
+  const sessions = readJson(SESSIONS_FILE, {});
+  sessions[token] = {userId, createdAt: Date.now()};
+  writeJson(SESSIONS_FILE, sessions);
+  return token;
+};
+
+export const registerUser = ({name, email, password}) => {
+  const nm = String(name || '').trim();
+  const em = normEmail(email);
+  const pw = String(password || '');
+  if (nm.length < 2) throw httpError(400, 'Nama lengkap minimal 2 karakter');
+  if (!isEmail(em)) throw httpError(400, 'Format email tidak valid');
+  if (pw.length < 6) throw httpError(400, 'Password minimal 6 karakter');
+  const users = readJson(USERS_FILE, []);
+  if (users.some((u) => u.email === em)) throw httpError(409, 'Email ini sudah terdaftar');
+  const salt = crypto.randomBytes(16).toString('hex');
+  const user = {
+    id: crypto.randomUUID(),
+    name: nm,
+    email: em,
+    salt,
+    hash: hashPassword(pw, salt),
+    createdAt: Date.now(),
+  };
+  users.push(user);
+  writeJson(USERS_FILE, users);
+  return {user: publicUser(user), token: createSession(user.id)};
+};
+
+export const loginUser = ({email, password}) => {
+  const em = normEmail(email);
+  const pw = String(password || '');
+  if (!isEmail(em) || !pw) throw httpError(400, 'Email dan password wajib diisi');
+  const users = readJson(USERS_FILE, []);
+  const user = users.find((u) => u.email === em);
+  if (!user) throw httpError(401, 'Email atau password salah');
+  const a = Buffer.from(hashPassword(pw, user.salt), 'hex');
+  const b = Buffer.from(user.hash, 'hex');
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) throw httpError(401, 'Email atau password salah');
+  return {user: publicUser(user), token: createSession(user.id)};
+};
+
+export const getSessionUser = (token) => {
+  const t = String(token || '').replace(/^Bearer\s+/i, '').trim();
+  if (!t) return {user: null};
+  const sessions = readJson(SESSIONS_FILE, {});
+  const sess = sessions[t];
+  if (!sess) return {user: null};
+  const users = readJson(USERS_FILE, []);
+  const user = users.find((u) => u.id === sess.userId);
+  return {user: user ? publicUser(user) : null};
+};
+
+export const logoutUser = (token) => {
+  const t = String(token || '').replace(/^Bearer\s+/i, '').trim();
+  if (t) {
+    const sessions = readJson(SESSIONS_FILE, {});
+    if (sessions[t]) {
+      delete sessions[t];
+      writeJson(SESSIONS_FILE, sessions);
+    }
   }
   return {ok: true};
 };

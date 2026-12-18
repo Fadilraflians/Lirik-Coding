@@ -3968,3 +3968,136 @@ button:disabled {
   transform: translate(-50%, -50%) scale(1.06);
   background: rgba(169, 139, 255, 0.32);
 }
+
+
+/* ---------------- AUTENTIKASI (LOGIN & REGISTRASI) ---------------- */
+.auth-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--line);
+  margin-bottom: 16px;
+}
+.auth-tabs button {
+  height: 36px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--dim);
+  font-size: 13px;
+  font-weight: 600;
+  transition: 0.15s;
+}
+.auth-tabs button.on {
+  background: rgba(169, 139, 255, 0.18);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px rgba(169, 139, 255, 0.45);
+}
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.auth-err {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  color: #ffb4c0;
+  background: rgba(255, 107, 129, 0.1);
+  border: 1px solid rgba(255, 107, 129, 0.32);
+}
+.auth-link {
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: var(--gold);
+  font-weight: 600;
+  text-decoration: underline;
+}
+.auth-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.auth-reg-btn {
+  border-color: rgba(169, 139, 255, 0.45);
+  color: var(--violet);
+}
+.user-wrap {
+  position: relative;
+  flex-shrink: 0;
+}
+.user-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 10px 0 6px;
+  border-radius: 999px;
+  border: 1px solid var(--line2);
+  background: rgba(255, 255, 255, 0.04);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+  max-width: 170px;
+}
+.user-pill.compact {
+  padding: 0 4px;
+  height: 34px;
+  width: 34px;
+  justify-content: center;
+}
+.user-av {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: #1a1020;
+  background: var(--grad);
+  flex: 0 0 auto;
+}
+.user-nm {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.user-menu {
+  min-width: 210px;
+}
+.user-menu .menu-label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 4px;
+}
+.user-menu .menu-label b {
+  font-size: 13px;
+  color: var(--text);
+}
+.user-menu .menu-label small {
+  font-size: 11px;
+  color: var(--dim);
+  word-break: break-all;
+}
+@media (max-width: 600px) {
+  .user-nm,
+  .auth-reg-btn {
+    display: none;
+  }
+  .user-pill {
+    padding: 0 6px;
+    gap: 4px;
+  }
+}

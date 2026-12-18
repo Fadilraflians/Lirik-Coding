@@ -23,7 +23,7 @@ const MODELS = [
 // =====================================================================
 // Pemuat proyek
 // =====================================================================
-export default function Editor({id, go, renders}) {
+export default function Editor({id, go, renders, auth}) {
   const toast = useToast();
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
@@ -126,12 +126,14 @@ export default function Editor({id, go, renders}) {
       reload={reload}
       go={go}
       renders={renders}
+      auth={auth}
     />
   );
 }
 
 // =====================================================================
-function EditorInner({data, summary, job, analyze, startFixSync, cancelJob, reload, go, renders}) {
+function EditorInner({data, summary, job, analyze, startFixSync, cancelJob, reload, go, renders, auth}) {
+  const [showUserMenu, setShowUserMenu] = useState(false);
   const toast = useToast();
   const P0 = data.project;
   const id = P0.id;
@@ -687,6 +689,31 @@ function EditorInner({data, summary, job, analyze, startFixSync, cancelJob, relo
           <button className="btn-render" onClick={openRender} title="Simpan lalu render MP4 (R)">
             <Icon name="render" size={17} /> Render
           </button>
+          {auth?.user ? (
+            <div className="user-wrap">
+              <button className="user-pill compact" onClick={() => setShowUserMenu((v) => !v)} title={`${auth.user.name} (${auth.user.email})`}>
+                <span className="user-av">{auth.user.name.slice(0, 1).toUpperCase()}</span>
+              </button>
+              {showUserMenu ? (
+                <div className="menu user-menu" onMouseLeave={() => setShowUserMenu(false)}>
+                  <div className="menu-label">
+                    <b>{auth.user.name}</b>
+                    <small>{auth.user.email}</small>
+                  </div>
+                  <button
+                    onClick={() => {
+                      setShowUserMenu(false);
+                      auth.logout();
+                    }}
+                  >
+                    <Icon name="logout" size={14} /> Keluar
+                  </button>
+                </div>
+              ) : null}
+            </div>
+          ) : (
+            <IconBtn icon="user" tip="Masuk / Daftar akun" onClick={() => auth?.open('login')} />
+          )}
         </div>
       </header>
 

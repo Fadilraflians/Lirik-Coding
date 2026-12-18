@@ -1,7 +1,9 @@
 import React, {useEffect, useState} from 'react';
 import Gallery from './Gallery';
 import Editor from './Editor';
-import {useRenders} from './ui';
+import AuthModal from './AuthModal';
+import {api} from './api';
+import {useRenders, useToast} from './ui';
 
 // Rute bersih:  localhost:5180/            = galeri
 //               localhost:5180/<id-proyek> = editor proyek
@@ -14,8 +16,14 @@ const readRoute = () => {
 };
 
 export default function App() {
+  const toast = useToast();
   const [route, setRoute] = useState(readRoute);
+  const [user, setUser] = useState(null);
+  const [authModal, setAuthModal] = useState(null); // null | 'login' | 'register'
   const renders = useRenders();
+  useEffect(() => {
+    api.authMe().then((r) => setUser(r?.user || null)).catch(() => {});
+  }, []);
   useEffect(() => {
     const on = () => setRoute(readRoute());
     window.addEventListener('popstate', on);
@@ -29,5 +37,16 @@ export default function App() {
     if (window.location.pathname !== url || window.location.hash) window.history.pushState(null, '', url);
     setRoute(id || null);
   };
-  return route ? <Editor key={route} id={route} go={go} renders={renders} /> : <Gallery go={go} renders={renders} />;
+  const logout = async () => {
+    await api.authLogout().catch(() => {});
+    setUser(null);
+    toast('Anda telah keluar dari akun', 'info');
+  };
+  const auth = {user, open: (mode = 'login') => setAuthModal(mode), logout};
+  return (
+    <>
+      {route ? <Editor key={route} id={route} go={go} renders={renders} auth={auth} /> : <Gallery go={go} renders={renders} auth={auth} />}
+      {authModal ? <AuthModal mode={authModal} onClose={() => setAuthModal(null)} onSuccess={(u) => setUser(u)} /> : null}
+    </>
+  );
 }

@@ -86,6 +86,11 @@ const routes = [
   ],
   ['GET', /^\/api\/style-analyze\/(\w+)$/, (req, t) => core.styleAnalysisState(t)],
   ['POST', /^\/api\/style-analyze\/(\w+)\/cancel$/, (req, t) => core.cancelStyleAnalysis(t)],
+  // autentikasi akun (register / login / sesi)
+  ['POST', /^\/api\/auth\/register$/, async (req) => core.registerUser(await readJson(req))],
+  ['POST', /^\/api\/auth\/login$/, async (req) => core.loginUser(await readJson(req))],
+  ['GET', /^\/api\/auth\/me$/, (req) => core.getSessionUser(req.headers.authorization)],
+  ['POST', /^\/api\/auth\/logout$/, (req) => core.logoutUser(req.headers.authorization)],
 ];
 
 // ---------------------------------------------------------------- file proyek
