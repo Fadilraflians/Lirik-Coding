@@ -298,10 +298,10 @@ function EditorInner({data, summary, job, analyze, startFixSync, cancelJob, relo
     },
     [FPS, TOTAL],
   );
-  const togglePlay = useCallback(() => {
+  const togglePlay = useCallback((e) => {
     const p = player.current;
     if (!p) return;
-    p.isPlaying() ? p.pause() : p.play();
+    p.isPlaying() ? p.pause() : p.play(e);
   }, []);
   useEffect(() => {
     const p = player.current;
@@ -734,10 +734,10 @@ function EditorInner({data, summary, job, analyze, startFixSync, cancelJob, relo
                       </button>
                       <button
                         title="Putar baris ini"
-                        onClick={() => {
+                        onClick={(e) => {
                           setSel({li: l.li, wi: 0});
                           seek(Math.max(0, a - 0.5));
-                          player.current?.play();
+                          player.current?.play(e);
                         }}
                       >
                         <Icon name="play" size={11} />
@@ -812,10 +812,15 @@ function EditorInner({data, summary, job, analyze, startFixSync, cancelJob, relo
               playbackRate={rate}
               style={{width: '100%', height: '100%'}}
               controls={false}
-              clickToPlay={false}
+              clickToPlay={!tapMode && !running && summary.hasClip}
               spaceKeyToPlayOrPause={false}
               acknowledgeRemotionLicense
             />
+            {!playing && !running && summary.hasClip ? (
+              <button className="device-play-fab" onClick={togglePlay} title="Putar pratinjau">
+                <Icon name="play" size={26} />
+              </button>
+            ) : null}
             {guides ? (
               <div className="guides">
                 <div className="safe" />

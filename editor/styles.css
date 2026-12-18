@@ -3789,3 +3789,27 @@ button:disabled {
     display: inline;
   }
 }
+
+.device-play-fab {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 62px;
+  height: 62px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(12, 12, 22, 0.72);
+  backdrop-filter: blur(8px);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  padding-left: 3px;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.55), 0 0 28px rgba(169, 139, 255, 0.35);
+  z-index: 6;
+  transition: transform 0.15s, background 0.15s;
+}
+.device-play-fab:hover {
+  transform: translate(-50%, -50%) scale(1.06);
+  background: rgba(169, 139, 255, 0.32);
+}

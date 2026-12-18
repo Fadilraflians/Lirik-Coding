@@ -2,6 +2,7 @@
 import projectsIndex from '../src/projects.json';
 
 const isJsonRes = (r) => (r.headers.get('content-type') || '').includes('application/json');
+const isHtmlRes = (r) => (r.headers.get('content-type') || '').includes('text/html');
 const j = async (r) => {
   if (!isJsonRes(r)) {
     throw new Error('Fitur ini memerlukan server studio lokal (jalankan "npm run studio" di komputer).');
@@ -17,6 +18,9 @@ const staticSummary = async (id) => {
   const r = await fetch(`/projects/${id}/project.json`);
   if (!r.ok || !isJsonRes(r)) throw new Error(`Proyek "${id}" tidak ditemukan`);
   const p = await r.json();
+  const clipName = p.clip || 'clip.mp3';
+  const clipRes = await fetch(`/projects/${id}/${clipName}`, {method: 'HEAD'}).catch(() => null);
+  const hasClip = Boolean(clipRes?.ok && !isHtmlRes(clipRes));
   const lines = (p.lyrics || []).filter((l) => String(l.text || '').trim()).length;
   const words = (p.lyrics || []).reduce((a, l) => a + String(l.text || '').replace(/[()]/g, ' ').trim().split(/\s+/).filter(Boolean).length, 0);
   return {
@@ -25,7 +29,7 @@ const staticSummary = async (id) => {
     lines,
     words,
     hasSource: false,
-    hasClip: false,
+    hasClip,
     timingOk: true,
     stale: false,
     job: null,
