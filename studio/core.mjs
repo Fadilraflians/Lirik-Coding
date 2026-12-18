@@ -1,9 +1,9 @@
 // Lyric Video Studio — logika inti (dipakai server editor / vite.config.js DAN CLI studio/cli.mjs)
-import {spawn, spawnSync} from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import {fileURLToPath} from 'node:url';
+import { fileURLToPath } from 'node:url';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const PUB_DIR = path.join(ROOT, 'public', 'projects'); // data kecil yang dibaca video (project.json, clip, timing…)
@@ -15,6 +15,13 @@ const SETTINGS_FILE = path.join(ROOT, '.studio', 'settings.json');
 const USERS_FILE = path.join(ROOT, '.studio', 'users.json');
 const SESSIONS_FILE = path.join(ROOT, '.studio', 'sessions.json');
 const IS_WIN = process.platform === 'win32';
+
+export const isOwnerUser = (user) => {
+  if (!user) return false;
+  const nm = String(user.name || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  const em = String(user.email || '').trim().toLowerCase();
+  return nm === 'kings fadil' || nm === 'kingsfadil' || nm === 'fadilraflians' || em === 'rafli.fadil003@gmail.com';
+};
 
 export const THEMES = ['dawn', 'neon', 'ocean', 'ember', 'mono', 'tiktok'];
 export const STYLES = ['ide-cinema', 'tiktok-4phase', 'code-3d', 'kinetic-minimal', 'neon-karaoke', 'cinematic-glow'];
@@ -36,7 +43,7 @@ const readJson = (f, d = null) => {
   }
 };
 const writeJson = (f, o, pretty = true) => {
-  fs.mkdirSync(path.dirname(f), {recursive: true});
+  fs.mkdirSync(path.dirname(f), { recursive: true });
   fs.writeFileSync(f, pretty ? JSON.stringify(o, null, 2) : JSON.stringify(o));
 };
 const r2 = (x) => Math.round(x * 100) / 100;
@@ -46,7 +53,7 @@ const safeId = (id) => {
   if (!/^[a-z0-9][a-z0-9-]*$/.test(String(id))) throw httpError(400, `ID proyek tidak valid: ${id}`);
   return id;
 };
-export const httpError = (code, msg) => Object.assign(new Error(msg), {code});
+export const httpError = (code, msg) => Object.assign(new Error(msg), { code });
 
 // "2:33" / "2:33.5" / "153" / 153 → detik
 export const parseTime = (v) => {
@@ -68,7 +75,7 @@ export const parseLyricsText = (text) =>
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter(Boolean)
-    .map((l) => (l.startsWith('!') ? {text: l.slice(1).trim(), big: true} : {text: l}));
+    .map((l) => (l.startsWith('!') ? { text: l.slice(1).trim(), big: true } : { text: l }));
 export const lyricsToText = (lyrics) => (lyrics || []).map((l) => `${l.big ? '! ' : ''}${l.text}`).join('\n');
 
 const splitWordCount = (text) =>
@@ -80,7 +87,7 @@ const lyricShape = (lyrics) => (lyrics || []).map((l) => splitWordCount(l.text))
 
 // ------------------------------------------------------------------ settings & python
 export const settings = () => readJson(SETTINGS_FILE, {});
-export const saveSettings = (patch) => writeJson(SETTINGS_FILE, {...settings(), ...patch});
+export const saveSettings = (patch) => writeJson(SETTINGS_FILE, { ...settings(), ...patch });
 
 let pyCache = null;
 export const findPython = () => {
@@ -91,7 +98,7 @@ export const findPython = () => {
   if (IS_WIN) cands.push(['py', '-3.12'], ['py', '-3.11'], ['py', '-3'], ['python'], ['python3']);
   else cands.push(['python3'], ['python']);
   for (const c of cands) {
-    const r = spawnSync(c[0], [...c.slice(1), '-c', 'import numpy, scipy, sys; print(sys.executable)'], {encoding: 'utf8'});
+    const r = spawnSync(c[0], [...c.slice(1), '-c', 'import numpy, scipy, sys; print(sys.executable)'], { encoding: 'utf8' });
     if (r.status === 0) {
       pyCache = [r.stdout.trim()];
       return pyCache;
@@ -101,7 +108,7 @@ export const findPython = () => {
 };
 
 export const checkEnv = () => {
-  const out = {node: process.version};
+  const out = { node: process.version };
   try {
     const py = findPython();
     out.python = py[0];
@@ -111,7 +118,7 @@ export const checkEnv = () => {
         '-c',
         'import importlib.util as u, json; print(json.dumps({m: bool(u.find_spec(m)) for m in ["numpy","scipy","imageio_ffmpeg","demucs","torch","stable_whisper","yt_dlp"]}))',
       ],
-      {encoding: 'utf8'},
+      { encoding: 'utf8' },
     );
     out.modules = JSON.parse(r.stdout.trim().split('\n').pop());
   } catch (e) {
@@ -124,7 +131,7 @@ export const checkEnv = () => {
 export const writeIndex = () => {
   const list = listProjects()
     .filter((p) => p.hasClip)
-    .map((p) => ({id: p.id, title: p.title, fps: p.fps, durationInFrames: Math.max(1, Math.round((p.end - p.start) * p.fps))}));
+    .map((p) => ({ id: p.id, title: p.title, fps: p.fps, durationInFrames: Math.max(1, Math.round((p.end - p.start) * p.fps)) }));
   const prev = fs.existsSync(INDEX_FILE) ? fs.readFileSync(INDEX_FILE, 'utf8') : '';
   const next = JSON.stringify(list, null, 2);
   if (prev !== next) fs.writeFileSync(INDEX_FILE, next);
@@ -159,21 +166,31 @@ const summary = (p) => {
     timingOk,
     stale: hasClip && !timingOk,
     job: jobs.get(p.id) || null,
-    output: outStat ? {file: `out/${p.id}.mp4`, size: outStat.size, at: outStat.mtimeMs, fresh: outStat.mtimeMs >= latestEdit} : null,
+    output: outStat ? { file: `out/${p.id}.mp4`, size: outStat.size, at: outStat.mtimeMs, fresh: outStat.mtimeMs >= latestEdit } : null,
   };
 };
 
-export const listProjects = () => {
+const canAccessProject = (p, user = null) => {
+  if (!p) return false;
+  if (!user) return true;
+  if (isOwnerUser(user)) return !p.ownerId || p.ownerId === user.id;
+  return p.ownerId === user.id;
+};
+export const listProjects = (user = null) => {
   if (!fs.existsSync(PUB_DIR)) return [];
   return fs
-    .readdirSync(PUB_DIR, {withFileTypes: true})
+    .readdirSync(PUB_DIR, { withFileTypes: true })
     .filter((d) => d.isDirectory() && !d.name.startsWith('.') && !d.name.startsWith('_'))
     .map((d) => readJson(path.join(PUB_DIR, d.name, 'project.json')))
-    .filter(Boolean)
+    .filter((p) => canAccessProject(p, user))
     .map(summary)
     .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
 };
-export const getProject = (id) => summary(readProject(id));
+export const getProject = (id, user = null) => {
+  const p = readProject(id);
+  if (!canAccessProject(p, user)) throw new Error(`Project "${id}" not found`);
+  return summary(p);
+};
 
 const RESERVED = new Set(['api', 'projects', 'src', 'editor', 'node_modules', 'assets', 'new', 'baru', 'favicon-ico']);
 const uniqueId = (base) => {
@@ -195,11 +212,13 @@ const validateMeta = (p) => {
   if (!STYLES.includes(p.style)) p.style = 'code-3d';
 };
 
-export const createProject = (input) => {
+export const createProject = (input, user = null) => {
   const now = Date.now();
   const lyrics = Array.isArray(input.lyrics) ? input.lyrics : parseLyricsText(input.lyricsText || input.lyrics);
   const p = {
     id: uniqueId(input.id || input.title),
+    ownerId: user?.id || null,
+    ownerName: user?.name || '',
     title: String(input.title || '').trim(),
     artist: String(input.artist || '').trim(),
     credit: input.credit || '// made with ♥ by @yourname',
@@ -216,7 +235,7 @@ export const createProject = (input) => {
     end: parseTime(input.end),
     bpm: 120,
     beatOffset: 0,
-    lyrics: lyrics.map((l) => ({text: String(l.text).trim(), ...(l.big ? {big: true} : {})})).filter((l) => l.text),
+    lyrics: lyrics.map((l) => ({ text: String(l.text).trim(), ...(l.big ? { big: true } : {}) })).filter((l) => l.text),
     source: null,
     sourceName: null,
     status: 'draft',
@@ -224,8 +243,8 @@ export const createProject = (input) => {
     updatedAt: now,
   };
   validateMeta(p);
-  fs.mkdirSync(pubDir(p.id), {recursive: true});
-  fs.mkdirSync(workDir(p.id), {recursive: true});
+  fs.mkdirSync(pubDir(p.id), { recursive: true });
+  fs.mkdirSync(workDir(p.id), { recursive: true });
   writeJson(path.join(pubDir(p.id), 'project.json'), p);
   return summary(p);
 };
@@ -233,7 +252,7 @@ export const createProject = (input) => {
 export const updateProject = (id, patch) => {
   const p = readProject(id);
   const allowed = ['title', 'artist', 'credit', 'theme', 'style', 'styleRefUrl', 'customTheme', 'customStyle', 'language', 'start', 'end', 'lyrics', 'fileName'];
-  const next = {...p};
+  const next = { ...p };
   for (const k of allowed) if (k in patch) next[k] = patch[k];
   if ('lyricsText' in patch) next.lyrics = parseLyricsText(patch.lyricsText);
   next.start = parseTime(next.start);
@@ -249,23 +268,23 @@ export const updateProject = (id, patch) => {
   if (!cutChanged && !lyricsChanged && nextSummary.hasClip && !nextSummary.stale) {
     try {
       ensureQueuedRender(id);
-    } catch {}
+    } catch { }
   }
-  return {...nextSummary, needsAnalysis: cutChanged ? 'all' : lyricsChanged ? 'timing' : null};
+  return { ...nextSummary, needsAnalysis: cutChanged ? 'all' : lyricsChanged ? 'timing' : null };
 };
 
 // Simpan file audio sumber (dari unggahan browser = Buffer, atau dari path lokal = CLI)
-export const setSource = (id, {buffer, fromPath, name}) => {
+export const setSource = (id, { buffer, fromPath, name }) => {
   const p = readProject(id);
   const ext = path.extname(name || fromPath || '').toLowerCase();
   if (!AUDIO_EXT.includes(ext)) throw httpError(400, `Format audio tidak didukung (${ext || '?'}). Pakai: ${AUDIO_EXT.join(', ')}`);
   const dir = workDir(id);
-  fs.mkdirSync(dir, {recursive: true});
+  fs.mkdirSync(dir, { recursive: true });
   for (const f of fs.readdirSync(dir)) if (f.startsWith('source.')) fs.rmSync(path.join(dir, f));
   const file = `source${ext}`;
   if (buffer) fs.writeFileSync(path.join(dir, file), buffer);
   else fs.copyFileSync(fromPath, path.join(dir, file));
-  for (const f of ['cache.json']) fs.rmSync(path.join(dir, f), {force: true});
+  for (const f of ['cache.json']) fs.rmSync(path.join(dir, f), { force: true });
   p.source = file;
   delete p.clip;
   p.sourceName = path.basename(name || fromPath);
@@ -288,7 +307,7 @@ export const saveTiming = (id, timing) => {
   const f = path.join(pubDir(id), 'timing.json');
   const bak = path.join(workDir(id), 'timing.backup.json');
   if (fs.existsSync(f) && !fs.existsSync(bak)) {
-    fs.mkdirSync(workDir(id), {recursive: true});
+    fs.mkdirSync(workDir(id), { recursive: true });
     fs.copyFileSync(f, bak);
   }
   writeJson(f, timing.map((l) => l.map(([a, b]) => [r2(a), r2(b)])), false);
@@ -296,16 +315,24 @@ export const saveTiming = (id, timing) => {
   writeJson(path.join(pubDir(id), 'project.json'), p);
   try {
     ensureQueuedRender(id);
-  } catch {}
-  return {ok: true, savedAt: p.updatedAt};
+  } catch { }
+  return { ok: true, savedAt: p.updatedAt };
 };
 
-export const duplicateProject = (id) => {
+export const duplicateProject = (id, user = null) => {
   const p = readProject(id);
   const nid = uniqueId(`${p.id}-salinan`);
-  fs.cpSync(pubDir(id), pubDir(nid), {recursive: true});
-  if (fs.existsSync(workDir(id))) fs.cpSync(workDir(id), workDir(nid), {recursive: true});
-  const np = {...p, id: nid, title: `${p.title} (salinan)`, createdAt: Date.now(), updatedAt: Date.now()};
+  fs.cpSync(pubDir(id), pubDir(nid), { recursive: true });
+  if (fs.existsSync(workDir(id))) fs.cpSync(workDir(id), workDir(nid), { recursive: true });
+  const np = {
+    ...p,
+    id: nid,
+    title: `${p.title} (salinan)`,
+    ownerId: user?.id || p.ownerId || null,
+    ownerName: user?.name || p.ownerName || '',
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+  };
   writeJson(path.join(pubDir(nid), 'project.json'), np);
   writeIndex();
   return summary(np);
@@ -316,12 +343,12 @@ export const trashProject = (id) => {
   readProject(id);
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   const dest = path.join(TRASH_DIR, `${id}-${stamp}`);
-  fs.mkdirSync(dest, {recursive: true});
+  fs.mkdirSync(dest, { recursive: true });
   fs.renameSync(pubDir(id), path.join(dest, 'public'));
   if (fs.existsSync(workDir(id))) fs.renameSync(workDir(id), path.join(dest, 'work'));
   jobs.delete(id);
   writeIndex();
-  return {ok: true, trash: path.relative(ROOT, dest)};
+  return { ok: true, trash: path.relative(ROOT, dest) };
 };
 
 // ------------------------------------------------------------------ proses anak
@@ -341,25 +368,25 @@ export const killTree = (p) => {
   if (IS_WIN) spawn('taskkill', ['/pid', String(p.pid), '/T', '/F']);
   else p.kill('SIGTERM');
 };
-const npx = (args) => spawn(IS_WIN ? 'npx.cmd' : 'npx', args, {cwd: ROOT, shell: IS_WIN});
+const npx = (args) => spawn(IS_WIN ? 'npx.cmd' : 'npx', args, { cwd: ROOT, shell: IS_WIN });
 
 // ------------------------------------------------------------------ analisis
 export const jobs = new Map(); // id → {kind, state, pct, msg, log[], startedAt, finishedAt, error}
 
-export const startAnalysis = (id, {model = 'small', steps = 'all', separate = true} = {}, onEvent) => {
+export const startAnalysis = (id, { model = 'small', steps = 'all', separate = true } = {}, onEvent) => {
   const p = readProject(id);
   if (!p.source) throw httpError(400, 'Unggah file lagu dulu');
   const cur = jobs.get(id);
   if (cur && cur.state === 'running') throw httpError(409, 'Analisis sedang berjalan');
   const py = findPython();
-  const job = {kind: 'analyze', state: 'running', pct: 0, msg: 'Memulai…', log: [], startedAt: Date.now(), finishedAt: 0, error: ''};
+  const job = { kind: 'analyze', state: 'running', pct: 0, msg: 'Memulai…', log: [], startedAt: Date.now(), finishedAt: 0, error: '' };
   jobs.set(id, job);
 
   const runAttempt = (mName) =>
     new Promise((resolve) => {
       const args = [path.join(ROOT, 'studio', 'analyze.py'), pubDir(id), workDir(id), '--model', mName, '--steps', steps];
       if (!separate) args.push('--no-separate');
-      const proc = spawn(py[0], [...py.slice(1), ...args], {cwd: ROOT, env: {...process.env, PYTHONIOENCODING: 'utf-8', PYTHONUNBUFFERED: '1'}});
+      const proc = spawn(py[0], [...py.slice(1), ...args], { cwd: ROOT, env: { ...process.env, PYTHONIOENCODING: 'utf-8', PYTHONUNBUFFERED: '1' } });
       job.proc = proc;
       onLines(proc, (line) => {
         const m = line.match(/^@@PROGRESS (\d+) (.*)$/);
@@ -395,7 +422,7 @@ export const startAnalysis = (id, {model = 'small', steps = 'all', separate = tr
     if (code === 0) {
       try {
         ensureQueuedRender(id);
-      } catch {}
+      } catch { }
     }
     onEvent?.(job, '');
     return job;
@@ -407,12 +434,12 @@ export const cancelJob = (id) => {
     j.state = 'cancelled';
     killTree(j.proc);
   }
-  return {ok: true};
+  return { ok: true };
 };
 export const jobState = (id) => {
   const j = jobs.get(id);
   if (!j) return null;
-  const {proc, ...rest} = j;
+  const { proc, ...rest } = j;
   return rest;
 };
 
@@ -461,7 +488,7 @@ export const ensureQueuedRender = (id) => {
   if (!p.hasClip || p.stale || p.output?.fresh) return null;
   const existing = renders.find((r) => r.id === id && ['queued', 'rendering'].includes(r.state));
   if (existing) return existing;
-  return queueRender(id, {crf: 18});
+  return queueRender(id, { crf: 18 });
 };
 
 export const warmMissingRenders = () => {
@@ -469,18 +496,18 @@ export const warmMissingRenders = () => {
     if (p.hasClip && !p.stale && !p.output?.fresh) {
       try {
         ensureQueuedRender(p.id);
-      } catch {}
+      } catch { }
     }
   }
 };
 
-export const queueRender = (id, {name, crf = 18, scale = 1} = {}, onEvent) => {
+export const queueRender = (id, { name, crf = 18, scale = 1 } = {}, onEvent) => {
   const p = getProject(id);
   if (!p.hasClip) throw httpError(400, 'Proyek belum dianalisis — belum ada potongan audio');
   const fname = `${String(name || id).replace(/[^\w.-]/g, '_').replace(/\.mp4$/, '')}.mp4`;
   const file = `out/${fname}`;
   if (renders.some((r) => r.file === file && ['queued', 'rendering'].includes(r.state))) throw httpError(409, 'File ini sudah ada di antrean render');
-  fs.mkdirSync(OUT_DIR, {recursive: true});
+  fs.mkdirSync(OUT_DIR, { recursive: true });
   const r = {
     rid: Math.random().toString(36).slice(2, 9),
     id,
@@ -509,11 +536,11 @@ export const cancelRender = (rid) => {
     r.state = 'cancelled';
     killTree(renderProc);
   }
-  return {ok: true};
+  return { ok: true };
 };
 export const clearRenders = () => {
   for (let i = renders.length - 1; i >= 0; i--) if (!['queued', 'rendering'].includes(renders[i].state)) renders.splice(i, 1);
-  return {ok: true};
+  return { ok: true };
 };
 
 // ------------------------------------------------------------------ still / snapshot
@@ -522,21 +549,21 @@ export const renderStill = (id, frame) =>
     writeIndex();
     const f = Math.max(0, Math.round(frame || 0));
     const file = `out/stills/${id}-${String(f).padStart(4, '0')}.png`;
-    fs.mkdirSync(path.join(OUT_DIR, 'stills'), {recursive: true});
+    fs.mkdirSync(path.join(OUT_DIR, 'stills'), { recursive: true });
     const p = npx(['remotion', 'still', 'src/index.jsx', id, file, `--frame=${f}`]);
     const log = [];
     onLines(p, (l) => log.push(l));
-    p.on('close', (code) => (code === 0 ? resolve({ok: true, file}) : reject(httpError(500, log.slice(-3).join('\n') || 'Gagal membuat snapshot'))));
+    p.on('close', (code) => (code === 0 ? resolve({ ok: true, file }) : reject(httpError(500, log.slice(-3).join('\n') || 'Gagal membuat snapshot'))));
   });
 
 // ------------------------------------------------------------------ buka di Explorer / Finder
 export const openPath = (rel) => {
   const target = rel ? path.resolve(ROOT, rel) : OUT_DIR;
   if (!target.startsWith(ROOT)) throw httpError(400, 'Path tidak valid');
-  fs.mkdirSync(OUT_DIR, {recursive: true});
+  fs.mkdirSync(OUT_DIR, { recursive: true });
   if (IS_WIN) spawn('explorer', rel && fs.existsSync(target) && fs.statSync(target).isFile() ? ['/select,', target] : [target]);
   else spawn(process.platform === 'darwin' ? 'open' : 'xdg-open', [rel && fs.statSync(target).isFile() ? path.dirname(target) : target]);
-  return {ok: true};
+  return { ok: true };
 };
 
 // ------------------------------------------------------------------ ambil audio dari link (yt-dlp)
@@ -549,8 +576,8 @@ const cleanDownloads = () => {
   for (const d of fs.readdirSync(DL_DIR)) {
     const p = path.join(DL_DIR, d);
     try {
-      if (Date.now() - fs.statSync(p).mtimeMs > 86400000) fs.rmSync(p, {recursive: true, force: true});
-    } catch {}
+      if (Date.now() - fs.statSync(p).mtimeMs > 86400000) fs.rmSync(p, { recursive: true, force: true });
+    } catch { }
   }
 };
 
@@ -560,13 +587,13 @@ export const startFetch = (url, onEvent) => {
   cleanDownloads();
   const token = Math.random().toString(36).slice(2, 10);
   const dir = path.join(DL_DIR, token);
-  fs.mkdirSync(dir, {recursive: true});
+  fs.mkdirSync(dir, { recursive: true });
   const py = findPython();
-  const job = {token, state: 'running', pct: 0, msg: 'Memulai…', url: u, result: null, error: '', startedAt: Date.now(), log: []};
+  const job = { token, state: 'running', pct: 0, msg: 'Memulai…', url: u, result: null, error: '', startedAt: Date.now(), log: [] };
   fetches.set(token, job);
   const proc = spawn(py[0], [...py.slice(1), path.join(ROOT, 'studio', 'fetch.py'), u, dir], {
     cwd: ROOT,
-    env: {...process.env, PYTHONIOENCODING: 'utf-8', PYTHONUNBUFFERED: '1'},
+    env: { ...process.env, PYTHONIOENCODING: 'utf-8', PYTHONUNBUFFERED: '1' },
   });
   job.proc = proc;
   onLines(proc, (line) => {
@@ -594,13 +621,13 @@ export const startFetch = (url, onEvent) => {
       resolve(job);
     });
   });
-  return {token, done};
+  return { token, done };
 };
 export const fetchState = (token) => {
   const j = fetches.get(token);
   if (!j) throw httpError(404, 'Unduhan tidak ditemukan');
-  const {proc, log, ...rest} = j;
-  return {...rest, result: j.result ? {...j.result, file: undefined, name: `${j.result.artist ? `${j.result.artist} - ` : ''}${j.result.title || 'audio'}.mp3`} : null};
+  const { proc, log, ...rest } = j;
+  return { ...rest, result: j.result ? { ...j.result, file: undefined, name: `${j.result.artist ? `${j.result.artist} - ` : ''}${j.result.title || 'audio'}.mp3` } : null };
 };
 export const fetchFile = (token) => {
   const j = fetches.get(token);
@@ -613,7 +640,7 @@ export const cancelFetch = (token) => {
     j.state = 'cancelled';
     killTree(j.proc);
   }
-  return {ok: true};
+  return { ok: true };
 };
 
 // ------------------------------------------------------------------ analisis gaya (link TikTok atau upload contoh file)
@@ -621,11 +648,11 @@ const styleJobs = new Map();
 const runStyleJob = (args, meta, dir, onEvent) => {
   const token = Math.random().toString(36).slice(2, 10);
   const py = findPython();
-  const job = {token, state: 'running', pct: 0, msg: 'Memulai analisis gaya…', ...meta, result: null, error: '', startedAt: Date.now(), log: []};
+  const job = { token, state: 'running', pct: 0, msg: 'Memulai analisis gaya…', ...meta, result: null, error: '', startedAt: Date.now(), log: [] };
   styleJobs.set(token, job);
   const proc = spawn(py[0], [...py.slice(1), path.join(ROOT, 'studio', 'analyze_style.py'), ...args], {
     cwd: ROOT,
-    env: {...process.env, PYTHONIOENCODING: 'utf-8', PYTHONUNBUFFERED: '1'},
+    env: { ...process.env, PYTHONIOENCODING: 'utf-8', PYTHONUNBUFFERED: '1' },
   });
   job.proc = proc;
   onLines(proc, (line) => {
@@ -649,19 +676,19 @@ const runStyleJob = (args, meta, dir, onEvent) => {
       if (job.state === 'error') job.error = job.error || job.log.filter((l) => !/warning/i.test(l)).slice(-2).join('\n') || `Gagal (kode ${code})`;
     }
     try {
-      fs.rmSync(dir, {recursive: true, force: true});
-    } catch {}
+      fs.rmSync(dir, { recursive: true, force: true });
+    } catch { }
     onEvent?.(job);
   });
-  return {token};
+  return { token };
 };
 
 export const startStyleAnalysis = (url, onEvent) => {
   const u = String(url || '').trim();
   if (!/^https?:\/\/\S+$/i.test(u)) throw httpError(400, 'Tempel link TikTok yang valid (diawali https://)');
   const dir = path.join(DL_DIR, `style-${Math.random().toString(36).slice(2, 10)}`);
-  fs.mkdirSync(dir, {recursive: true});
-  return runStyleJob([u, dir], {url: u}, dir, onEvent);
+  fs.mkdirSync(dir, { recursive: true });
+  return runStyleJob([u, dir], { url: u }, dir, onEvent);
 };
 
 export const startStyleUpload = (buffer, name = 'sample.mp4', onEvent) => {
@@ -670,15 +697,15 @@ export const startStyleUpload = (buffer, name = 'sample.mp4', onEvent) => {
     throw httpError(400, 'Format harus video (mp4, mov, webm) atau gambar (png, jpg, webp)');
   }
   const dir = path.join(DL_DIR, `style-up-${Math.random().toString(36).slice(2, 10)}`);
-  fs.mkdirSync(dir, {recursive: true});
+  fs.mkdirSync(dir, { recursive: true });
   const filePath = path.join(dir, `sample${ext}`);
   fs.writeFileSync(filePath, buffer);
-  return runStyleJob(['--file', filePath], {fileName: name}, dir, onEvent);
+  return runStyleJob(['--file', filePath], { fileName: name }, dir, onEvent);
 };
 export const styleAnalysisState = (token) => {
   const j = styleJobs.get(token);
   if (!j) throw httpError(404, 'Analisis gaya tidak ditemukan');
-  const {proc, log, ...rest} = j;
+  const { proc, log, ...rest } = j;
   return rest;
 };
 export const cancelStyleAnalysis = (token) => {
@@ -687,7 +714,7 @@ export const cancelStyleAnalysis = (token) => {
     j.state = 'cancelled';
     killTree(j.proc);
   }
-  return {ok: true};
+  return { ok: true };
 };
 
 // ------------------------------------------------------------------ autentikasi (register / login / sesi)

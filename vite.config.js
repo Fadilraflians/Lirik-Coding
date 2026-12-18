@@ -31,14 +31,15 @@ const send = (res, code, obj) => {
 };
 
 // ---------------------------------------------------------------- rute
+const reqUser = (req) => core.getSessionUser(req.headers.authorization).user;
 const routes = [
   ['GET', /^\/api\/env$/, () => core.checkEnv()],
-  ['GET', /^\/api\/projects$/, () => core.listProjects()],
-  ['POST', /^\/api\/projects$/, async (req) => core.createProject(await readJson(req))],
-  ['GET', /^\/api\/projects\/([\w-]+)$/, (req, id) => core.getProject(id)],
+  ['GET', /^\/api\/projects$/, (req) => core.listProjects(reqUser(req))],
+  ['POST', /^\/api\/projects$/, async (req) => core.createProject(await readJson(req), reqUser(req))],
+  ['GET', /^\/api\/projects\/([\w-]+)$/, (req, id) => core.getProject(id, reqUser(req))],
   ['PATCH', /^\/api\/projects\/([\w-]+)$/, async (req, id) => core.updateProject(id, await readJson(req))],
   ['DELETE', /^\/api\/projects\/([\w-]+)$/, (req, id) => core.trashProject(id)],
-  ['POST', /^\/api\/projects\/([\w-]+)\/duplicate$/, (req, id) => core.duplicateProject(id)],
+  ['POST', /^\/api\/projects\/([\w-]+)\/duplicate$/, (req, id) => core.duplicateProject(id, reqUser(req))],
   [
     'PUT',
     /^\/api\/projects\/([\w-]+)\/audio$/,

@@ -427,7 +427,11 @@ export default function Gallery({go, renders, auth}) {
                 <button className="ghost" onClick={() => (setQ(''), setFilter('all'))}>
                   Tampilkan semua
                 </button>
-              ) : null}
+              ) : (
+                <button className="btn-render" onClick={() => setShowNew(true)}>
+                  <Icon name="plus" size={16} /> Buat video pertama
+                </button>
+              )}
             </div>
           ) : null}
         </div>

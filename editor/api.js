@@ -1,8 +1,42 @@
 // Klien API studio (server = plugin di vite.config.js → studio/core.mjs)
 import projectsIndex from '../src/projects.json';
+import {cleanLyrics, evenTiming, kebab, splitWords, timingMatches} from '../src/engine/model';
+import {
+  deleteLocalProject,
+  getLocalProject,
+  listLocalProjects,
+  localProjectSummary,
+  processAudioInBrowser,
+  saveLocalProject,
+} from '../src/engine/localStore';
 
 const isJsonRes = (r) => (r.headers.get('content-type') || '').includes('application/json');
 const isHtmlRes = (r) => (r.headers.get('content-type') || '').includes('text/html');
+const getToken = () => (typeof localStorage !== 'undefined' ? localStorage.getItem('ls_auth_token') || '' : '');
+const getCurrentUser = () => {
+  try {
+    const s = typeof localStorage !== 'undefined' ? localStorage.getItem('ls_auth_user') : null;
+    return s ? JSON.parse(s) : null;
+  } catch {
+    return null;
+  }
+};
+export const isOwnerUser = (user) => {
+  const name = String(user?.name || '').trim().toLowerCase();
+  const email = String(user?.email || '').trim().toLowerCase();
+  return name === 'kings fadil' || name === 'fadilraflians' || email === 'rafli.fadil003@gmail.com';
+};
+const authHeaders = (extra = {}) => {
+  const tok = getToken();
+  return tok ? {...extra, Authorization: `Bearer ${tok}`} : extra;
+};
+const parseLyricsLines = (text) =>
+  String(text || '')
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .map((l) => (l.startsWith('! ') ? {text: l.slice(2).trim(), big: true} : {text: l}));
+
 const j = async (r) => {
   if (!isJsonRes(r)) {
     throw new Error('Fitur ini memerlukan server studio lokal (jalankan "npm run studio" di komputer).');
@@ -11,8 +45,18 @@ const j = async (r) => {
   if (!r.ok) throw new Error(body.error || `HTTP ${r.status}`);
   return body;
 };
+const apiFetch = (method, url, body) =>
+  fetch(url, {
+    method,
+    headers: authHeaders(body === undefined ? {} : {'Content-Type': 'application/json'}),
+    body: body === undefined ? undefined : JSON.stringify(body),
+  }).catch(() => null);
 const json = (method, url, body) =>
-  fetch(url, {method, headers: {'Content-Type': 'application/json'}, body: body === undefined ? undefined : JSON.stringify(body)}).then(j);
+  fetch(url, {
+    method,
+    headers: authHeaders({'Content-Type': 'application/json'}),
+    body: body === undefined ? undefined : JSON.stringify(body),
+  }).then(j);
 
 const staticSummary = async (id) => {
   const r = await fetch(`/projects/${id}/project.json`);
@@ -91,30 +135,201 @@ export const api = {
     return {node: 'vercel-static', modules: {}, readonly: true};
   },
   projects: async () => {
-    const r = await fetch('/api/projects').catch(() => null);
+    const r = await apiFetch('GET', '/api/projects');
     if (r && r.ok && isJsonRes(r)) return r.json();
+    const user = getCurrentUser();
+    const localRows = await listLocalProjects(user?.id);
+    const localSummaries = localRows.map(localProjectSummary).filter(Boolean);
+    if (!isOwnerUser(user)) return localSummaries;
     const list = await Promise.all((projectsIndex || []).map((x) => staticSummary(x.id).catch(() => null)));
-    return list.filter(Boolean);
+    const byId = new Map(list.filter(Boolean).map((p) => [p.id, p]));
+    localSummaries.forEach((p) => byId.set(p.id, p));
+    return Array.from(byId.values()).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
   },
   project: async (id) => {
-    const r = await fetch(`/api/projects/${id}`).catch(() => null);
+    const r = await apiFetch('GET', `/api/projects/${id}`);
     if (r && isJsonRes(r)) return j(r);
+    const user = getCurrentUser();
+    const local = await getLocalProject(id);
+    if (local?.project) {
+      if (!isOwnerUser(user) && local.ownerId && local.ownerId !== user?.id) {
+        throw new Error(`Proyek "${id}" tidak ditemukan`);
+      }
+      return localProjectSummary(local);
+    }
+    if (!isOwnerUser(user)) throw new Error(`Proyek "${id}" tidak ditemukan`);
     return staticSummary(id);
   },
-  create: (data) => json('POST', '/api/projects', data),
-  update: (id, patch) => json('PATCH', `/api/projects/${id}`, patch),
-  remove: (id) => json('DELETE', `/api/projects/${id}`),
-  duplicate: (id) => json('POST', `/api/projects/${id}/duplicate`),
-  analyze: (id, opts) => json('POST', `/api/projects/${id}/analyze`, opts || {}),
-  job: (id) => fetch(`/api/projects/${id}/job`).then(j),
+  create: async (data) => {
+    const r = await apiFetch('POST', '/api/projects', data);
+    if (r && isJsonRes(r)) return j(r);
+    const user = getCurrentUser();
+    const lyrics = Array.isArray(data.lyrics) ? data.lyrics : parseLyricsLines(data.lyricsText);
+    const baseId = kebab(data.title || 'song');
+    const existing = await listLocalProjects(user?.id);
+    const usedIds = new Set([...(projectsIndex || []).map((x) => x.id), ...existing.map((x) => x.id)]);
+    let id = baseId;
+    let n = 2;
+    while (usedIds.has(id)) id = `${baseId}-${n++}`;
+    const start = Number(data.start) || 0;
+    const end = Number(data.end) > start ? Number(data.end) : start + 45;
+    const now = Date.now();
+    const project = {
+      id,
+      title: String(data.title || 'Tanpa Judul').trim(),
+      artist: String(data.artist || '').trim(),
+      credit: data.credit || '// made with ♥ by @yourname',
+      theme: data.theme || 'neon',
+      style: data.style || 'ide-cinema',
+      styleRefUrl: data.styleRefUrl || '',
+      customTheme: data.customTheme || null,
+      language: data.language || 'id',
+      ownerId: user?.id || null,
+      ownerName: user?.name || '',
+      fps: Number(data.fps) || 30,
+      width: Number(data.width) || 1080,
+      height: Number(data.height) || 1920,
+      start,
+      end,
+      bpm: 120,
+      beatOffset: 0,
+      lyrics,
+      source: 'source.mp3',
+      sourceName: data.sourceName || '',
+      status: 'pending',
+      createdAt: now,
+      updatedAt: now,
+    };
+    const timing = evenTiming(lyrics, Math.max(1, end - start));
+    const rec = {id, ownerId: user?.id || 'anon', project, timing, energy: null, vocal: null, sourceBlob: null, clipBlob: null};
+    await saveLocalProject(rec);
+    return localProjectSummary(rec);
+  },
+  update: async (id, patch) => {
+    const r = await apiFetch('PATCH', `/api/projects/${id}`, patch);
+    if (r && isJsonRes(r)) return j(r);
+    const rec = await getLocalProject(id);
+    if (!rec?.project) throw new Error('Proyek contoh bersifat read-only di mode Vercel. Buat proyek baru untuk mengedit.');
+    const next = {...rec.project, updatedAt: Date.now()};
+    ['title', 'artist', 'credit', 'theme', 'style', 'styleRefUrl', 'customTheme', 'language', 'start', 'end'].forEach((k) => {
+      if (patch[k] !== undefined) next[k] = patch[k];
+    });
+    if (patch.lyricsText !== undefined) next.lyrics = parseLyricsLines(patch.lyricsText);
+    else if (patch.lyrics !== undefined) next.lyrics = patch.lyrics;
+    let timing = rec.timing;
+    const dur = Math.max(1, (next.end || 60) - (next.start || 0));
+    if (!timingMatches(next.lyrics, timing)) timing = evenTiming(next.lyrics, dur);
+    if ((patch.start !== undefined || patch.end !== undefined) && rec.sourceBlob) {
+      const processed = await processAudioInBrowser(rec.sourceBlob, next.start, next.end, next.fps || 30).catch(() => null);
+      if (processed) {
+        rec.clipBlob = processed.clipBlob;
+        rec.energy = processed.energy;
+        rec.vocal = processed.vocal;
+      }
+    }
+    rec.project = next;
+    rec.timing = timing;
+    await saveLocalProject(rec);
+    return localProjectSummary(rec);
+  },
+  remove: async (id) => {
+    const r = await apiFetch('DELETE', `/api/projects/${id}`);
+    if (r && isJsonRes(r)) return j(r);
+    const rec = await getLocalProject(id);
+    if (!rec) throw new Error('Proyek contoh di Vercel tidak bisa dihapus dari galeri bawaan.');
+    await deleteLocalProject(id);
+    return {ok: true};
+  },
+  duplicate: async (id) => {
+    const r = await apiFetch('POST', `/api/projects/${id}/duplicate`);
+    if (r && isJsonRes(r)) return j(r);
+    const rec = await getLocalProject(id);
+    if (!rec?.project) throw new Error('Fitur duplikat proyek bawaan memerlukan server studio lokal.');
+    const user = getCurrentUser();
+    const existing = await listLocalProjects(user?.id);
+    const usedIds = new Set([...(projectsIndex || []).map((x) => x.id), ...existing.map((x) => x.id)]);
+    let nid = `${rec.id}-salinan`;
+    let n = 2;
+    while (usedIds.has(nid)) nid = `${rec.id}-salinan-${n++}`;
+    const now = Date.now();
+    const cloned = {
+      ...rec,
+      id: nid,
+      ownerId: user?.id || rec.ownerId || 'anon',
+      project: {
+        ...rec.project,
+        id: nid,
+        title: `${rec.project.title} (salinan)`,
+        ownerId: user?.id || rec.ownerId || null,
+        ownerName: user?.name || rec.project.ownerName || '',
+        createdAt: now,
+        updatedAt: now,
+      },
+    };
+    await saveLocalProject(cloned);
+    return localProjectSummary(cloned);
+  },
+  analyze: async (id, opts) => {
+    const r = await apiFetch('POST', `/api/projects/${id}/analyze`, opts || {});
+    if (r && isJsonRes(r)) return j(r);
+    const rec = await getLocalProject(id);
+    if (!rec?.project) throw new Error('Analisis ulang proyek bawaan memerlukan server studio lokal.');
+    const start = Number(rec.project.start) || 0;
+    const end = Number(rec.project.end) || start + 45;
+    const fps = rec.project.fps || 30;
+    const t0 = performance.now();
+    const processed = await processAudioInBrowser(rec.sourceBlob || rec.clipBlob, start, end, fps);
+    if (processed) {
+      rec.clipBlob = processed.clipBlob;
+      rec.energy = processed.energy;
+      rec.vocal = processed.vocal;
+      rec.project.end = start + processed.duration;
+    }
+    const dur = Math.max(1, (rec.project.end || 60) - start);
+    if (!timingMatches(rec.project.lyrics, rec.timing)) {
+      rec.timing = evenTiming(rec.project.lyrics, dur);
+    }
+    const totalWords = cleanLyrics(rec.project.lyrics).reduce((a, l) => a + splitWords(l.text).length, 0);
+    rec.project.status = 'ready';
+    rec.project.clip = 'clip.wav';
+    rec.project.updatedAt = Date.now();
+    rec.project.analysis = {
+      at: Date.now(),
+      seconds: Math.round((performance.now() - t0) / 100) / 10,
+      separation: 'browser-audio',
+      whisperModel: 'browser-sync',
+      matchedWords: totalWords,
+      totalWords,
+    };
+    await saveLocalProject(rec);
+    return {state: 'done', progress: 1, step: 'Selesai di browser'};
+  },
+  job: async (id) => {
+    const r = await apiFetch('GET', `/api/projects/${id}/job`);
+    if (r && isJsonRes(r)) return j(r);
+    const rec = await getLocalProject(id);
+    if (rec?.project) return {state: 'done', progress: 1, step: 'Selesai di browser', status: rec.project.status || 'ready'};
+    throw new Error('Server studio lokal tidak aktif.');
+  },
   cancelJob: (id) => json('POST', `/api/projects/${id}/job/cancel`),
   timing: async (id) => {
-    const r = await fetch(`/api/projects/${id}/timing`).catch(() => null);
+    const r = await apiFetch('GET', `/api/projects/${id}/timing`);
     if (r && r.ok && isJsonRes(r)) return r.json();
-    const sr = await fetch(`/projects/${id}/timing.json`);
-    return sr.ok && isJsonRes(sr) ? sr.json() : [];
+    const rec = await getLocalProject(id);
+    if (rec?.timing) return rec.timing;
+    const sr = await fetch(`/projects/${id}/timing.json`).catch(() => null);
+    return sr && sr.ok && isJsonRes(sr) ? sr.json() : [];
   },
-  saveTiming: (id, timing) => json('POST', `/api/projects/${id}/timing`, {timing}),
+  saveTiming: async (id, timing) => {
+    const r = await apiFetch('POST', `/api/projects/${id}/timing`, {timing});
+    if (r && isJsonRes(r)) return j(r);
+    const rec = await getLocalProject(id);
+    if (!rec?.project) throw new Error('Menyimpan timing proyek bawaan memerlukan server studio lokal.');
+    rec.timing = timing;
+    rec.project.updatedAt = Date.now();
+    await saveLocalProject(rec);
+    return {ok: true};
+  },
   still: (id, frame) => json('POST', `/api/projects/${id}/still`, {frame}),
   // ---- autentikasi (server lokal atau fallback localStorage di Vercel)
   authMe: async () => {
@@ -198,11 +413,22 @@ export const api = {
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `HTTP ${r.status}`);
     return new File([await r.blob()], name || 'audio.mp3', {type: 'audio/mpeg'});
   },
-  // unggah audio dengan progres
-  upload: (id, file, onProgress) =>
-    new Promise((resolve, reject) => {
+  // unggah audio dengan progres (atau simpan ke IndexedDB jika mode Vercel/browser)
+  upload: async (id, file, onProgress) => {
+    const rec = await getLocalProject(id);
+    if (rec?.project) {
+      rec.sourceBlob = file;
+      rec.project.sourceName = file.name || rec.project.sourceName || 'audio.mp3';
+      rec.project.updatedAt = Date.now();
+      await saveLocalProject(rec);
+      onProgress?.(1);
+      return {ok: true};
+    }
+    return new Promise((resolve, reject) => {
       const x = new XMLHttpRequest();
       x.open('PUT', `/api/projects/${id}/audio`);
+      const tok = getToken();
+      if (tok) x.setRequestHeader('Authorization', `Bearer ${tok}`);
       x.setRequestHeader('x-filename', encodeURIComponent(file.name));
       x.upload.onprogress = (e) => e.lengthComputable && onProgress?.(e.loaded / e.total);
       x.onload = () => {
@@ -214,7 +440,8 @@ export const api = {
       };
       x.onerror = () => reject(new Error('Unggah gagal'));
       x.send(file);
-    }),
+    });
+  },
 };
 
 export const fmt = (t) => {

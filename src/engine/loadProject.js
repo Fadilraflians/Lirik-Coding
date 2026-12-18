@@ -1,7 +1,31 @@
 import {staticFile} from 'remotion';
+import {getLocalProject} from './localStore';
 
-// Memuat data satu proyek dari public/projects/<id>/ (dipakai Remotion & editor).
+const blobUrlCache = new Map();
+const getAudioBlobUrl = (id, blob, stamp) => {
+  if (!blob || typeof URL === 'undefined') return null;
+  const prev = blobUrlCache.get(id);
+  if (prev && prev.stamp === stamp && prev.blob === blob) return prev.url;
+  if (prev) URL.revokeObjectURL(prev.url);
+  const url = URL.createObjectURL(blob);
+  blobUrlCache.set(id, {stamp, blob, url});
+  return url;
+};
+
+// Memuat data satu proyek dari IndexedDB browser atau public/projects/<id>/ (dipakai Remotion & editor).
 export const loadProject = async (id, bust = '') => {
+  const local = await getLocalProject(id);
+  if (local?.project) {
+    const blob = local.clipBlob || local.sourceBlob || null;
+    const audioUrl = getAudioBlobUrl(id, blob, local.project.updatedAt || bust || 0);
+    return {
+      project: local.project,
+      timing: local.timing || null,
+      energy: local.energy || null,
+      vocal: local.vocal || null,
+      audioUrl,
+    };
+  }
   const base = staticFile(`projects/${id}`);
   const q = bust ? `?v=${bust}` : '';
   const get = async (file, optional) => {

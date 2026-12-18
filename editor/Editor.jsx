@@ -80,6 +80,16 @@ export default function Editor({id, go, renders, auth}) {
     try {
       const j = await api.analyze(id, opts);
       setJob(j);
+      if (j?.state === 'done') {
+        await reload();
+        renders.refresh();
+        if (pendingFix.current) {
+          pendingFix.current = false;
+          toast('Kecepatan lirik per kata berhasil disesuaikan dengan lagu!', 'ok');
+        } else {
+          toast('Analisis selesai — timing per kata siap', 'ok');
+        }
+      }
       return j;
     } catch (e) {
       toast(e.message, 'err');
