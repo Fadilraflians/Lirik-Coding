@@ -4155,6 +4155,10 @@ button:disabled {
   background: rgba(12, 12, 22, 0.78);
   border: 1px solid rgba(255, 255, 255, 0.12);
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45), 0 0 50px rgba(169, 139, 255, 0.14);
+  overflow-x: auto;
+}
+.auth-code-card .gx-show-code {
+  white-space: nowrap;
 }
 .auth-card {
   width: 100%;
@@ -4208,25 +4212,47 @@ button:disabled {
 @media (max-width: 860px) {
   .auth-page {
     justify-content: flex-start;
-    padding: 16px 14px 32px;
+    padding: 16px 14px 36px;
   }
   .auth-shell {
-    display: block;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
     width: 100%;
-    max-width: 440px;
+    max-width: 460px;
     margin: 0 auto;
   }
   .auth-showcase {
-    display: none;
+    display: flex;
+    gap: 14px;
+    padding: 4px 2px;
+  }
+  .auth-showcase .gx-brand div {
+    display: block;
+  }
+  .auth-hero h1 {
+    font-size: 24px;
+    margin: 10px 0 8px;
+  }
+  .auth-hero p {
+    font-size: 13.5px;
+    line-height: 1.55;
+  }
+  .auth-code-card {
+    margin-top: 14px;
+    padding: 12px 13px;
+    border-radius: 14px;
+  }
+  .auth-code-card .gx-show-code {
+    font-size: 11px;
+    line-height: 1.6;
   }
   .small-logo {
-    display: grid;
-    flex: 0 0 auto;
+    display: none;
   }
   .auth-card {
     padding: 20px 16px;
     border-radius: 18px;
-    margin-top: 8px;
   }
 }
 
