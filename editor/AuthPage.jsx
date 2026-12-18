@@ -3,13 +3,27 @@ import {Icon} from './icons';
 import {api} from './api';
 import {useToast} from './ui';
 
+const REMEMBER_KEY = 'ls_remember_creds';
+const readSavedCreds = () => {
+  try {
+    const raw = localStorage.getItem(REMEMBER_KEY);
+    if (!raw) return null;
+    const d = JSON.parse(raw);
+    return d?.email ? {email: d.email, password: d.password || ''} : null;
+  } catch {
+    return null;
+  }
+};
+
 export default function AuthPage({onSuccess}) {
   const toast = useToast();
+  const [saved] = useState(readSavedCreds);
   const [mode, setMode] = useState('login'); // 'login' | 'register'
   const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const [email, setEmail] = useState(() => saved?.email || '');
+  const [password, setPassword] = useState(() => saved?.password || '');
   const [confirm, setConfirm] = useState('');
+  const [remember, setRemember] = useState(() => !!saved);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
 
@@ -31,6 +45,11 @@ export default function AuthPage({onSuccess}) {
     setBusy(true);
     try {
       const res = isReg ? await api.authRegister({name, email, password}) : await api.authLogin({email, password});
+      if (remember) {
+        localStorage.setItem(REMEMBER_KEY, JSON.stringify({email: email.trim(), password}));
+      } else {
+        localStorage.removeItem(REMEMBER_KEY);
+      }
       toast(isReg ? `Selamat datang, ${res.user.name}!` : `Berhasil masuk sebagai ${res.user.name}`, 'ok');
       onSuccess?.(res.user);
     } catch (e2) {
@@ -82,7 +101,7 @@ export default function AuthPage({onSuccess}) {
                 </div>
                 <div className="act">
                   {'  '}
-                  <span className="f">when</span>(music).<span className="f">said</span>(<span className="s type">"sync every word"</span>);
+                  <span className="f">when</span>(music).<span className="f">said</span>(<span className="s">"sync every word"</span>);
                 </div>
               </div>
             </div>
@@ -158,6 +177,11 @@ export default function AuthPage({onSuccess}) {
                 />
               </label>
             ) : null}
+
+            <label className="auth-remember">
+              <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
+              <span>Ingat login (isi email & password otomatis)</span>
+            </label>
 
             {err ? (
               <div className="auth-err">
