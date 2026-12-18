@@ -1,4 +1,4 @@
-const CACHE = 'lyric-studio-pwa-v1';
+const CACHE = 'lyric-studio-pwa-v2';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
