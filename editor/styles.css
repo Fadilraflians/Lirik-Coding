@@ -3862,8 +3862,12 @@ button:disabled {
     white-space: nowrap;
   }
 
-  .gx-top .queue-btn span {
+  .gx-top .queue-btn span,
+  .gx-top .icon-btn.with-label span {
     display: none;
+  }
+  .gx-top .icon-btn.with-label {
+    padding: 0 8px;
   }
   .gx-top .btn-render {
     padding: 0 11px;

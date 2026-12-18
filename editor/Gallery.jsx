@@ -36,7 +36,44 @@ export default function Gallery({go, renders}) {
   const [showEnv, setShowEnv] = useState(false);
   const [renderFor, setRenderFor] = useState(null);
   const [confirm, setConfirm] = useState(null);
+  const [installPrompt, setInstallPrompt] = useState(null);
+  const [isInstalled, setIsInstalled] = useState(() =>
+    typeof window !== 'undefined' && (window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true),
+  );
   const search = useRef(null);
+
+  useEffect(() => {
+    const onPrompt = (e) => {
+      e.preventDefault();
+      setInstallPrompt(e);
+    };
+    const onInstalled = () => {
+      setIsInstalled(true);
+      setInstallPrompt(null);
+    };
+    window.addEventListener('beforeinstallprompt', onPrompt);
+    window.addEventListener('appinstalled', onInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onPrompt);
+      window.removeEventListener('appinstalled', onInstalled);
+    };
+  }, []);
+
+  const installApp = async () => {
+    if (installPrompt) {
+      await installPrompt.prompt();
+      const res = await installPrompt.userChoice.catch(() => null);
+      if (res?.outcome === 'accepted') setInstallPrompt(null);
+      return;
+    }
+    const isIos = /iPad|iPhone|iPod/.test(navigator.userAgent);
+    toast(
+      isIos
+        ? 'Di iPhone/iPad: ketuk tombol Bagikan (Share) di Safari lalu pilih "Tambah ke Layar Utama"'
+        : 'Di Chrome HP: ketuk menu titik tiga (⋮) di pojok kanan atas lalu pilih "Tambahkan ke layar utama" / "Install app"',
+      'info',
+    );
+  };
 
   const refresh = useCallback(() => api.projects().then(setList).catch((e) => toast(e.message, 'err')), [toast]);
   useEffect(() => {
@@ -165,6 +202,9 @@ export default function Gallery({go, renders}) {
           ) : null}
         </div>
         <RenderQueueButton renders={renders} onClick={() => setShowQueue((v) => !v)} />
+        {!isInstalled ? (
+          <IconBtn icon="download" tip="Pasang sebagai aplikasi di HP / Desktop" onClick={installApp} label="Install App" />
+        ) : null}
         <IconBtn icon="folder" tip="Buka folder hasil render (out/)" onClick={() => api.open()} />
         <button className="btn-render" onClick={() => setShowNew(true)} title="Video baru (N)">
           <Icon name="plus" size={17} /> Video baru
@@ -190,6 +230,15 @@ export default function Gallery({go, renders}) {
                 <button className="btn-render big" onClick={() => setShowNew(true)}>
                   <Icon name="plus" size={18} /> Buat video baru
                 </button>
+                {!isInstalled ? (
+                  <button className="gx-continue" onClick={installApp}>
+                    <Icon name="download" size={16} />
+                    <span>
+                      <small>Tanpa Play Store</small>
+                      <b>Install Aplikasi</b>
+                    </span>
+                  </button>
+                ) : null}
                 {last ? (
                   <button className="gx-continue" onClick={() => go(last.id)}>
                     <span className="sw-dot" style={{background: `linear-gradient(135deg, ${(THEMES[last.theme] || THEMES.dawn).swatch.join(',')})`}} />
