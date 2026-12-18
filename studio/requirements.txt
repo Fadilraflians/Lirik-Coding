@@ -1,0 +1,11 @@
+# Wajib (analisis dasar: potong lagu, energi audio, tempo, envelope vokal)
+numpy>=1.24
+scipy>=1.10
+imageio-ffmpeg>=0.4.9
+# Disarankan (timing per kata yang akurat)
+torch>=2.1
+torchaudio>=2.1
+demucs>=4.0.1
+stable-ts>=2.17
+# Opsional: ambil lagu dari link YouTube/TikTok/SoundCloud (tombol "Ambil MP3")
+yt-dlp[default]>=2025.1.1

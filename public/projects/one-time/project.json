@@ -1,0 +1,98 @@
+{
+  "id": "one-time",
+  "title": "One Time",
+  "artist": "Justin Bieber",
+  "credit": "// made with ♥ by @yourname",
+  "theme": "neon",
+  "language": "",
+  "fps": 30,
+  "width": 1080,
+  "height": 1920,
+  "start": 152.1,
+  "end": 203.6,
+  "bpm": 97.27,
+  "beatOffset": 0.255,
+  "lyrics": [
+    {
+      "text": "Shawty right there"
+    },
+    {
+      "text": "She's got everything I need and I'ma tell her one time"
+    },
+    {
+      "text": "One time, one time"
+    },
+    {
+      "text": "Give you everything you need down to my last dime"
+    },
+    {
+      "text": "She makes me happy"
+    },
+    {
+      "text": "I know where I'll be"
+    },
+    {
+      "text": "Right by your side 'cause she is the one"
+    },
+    {
+      "text": "For me"
+    },
+    {
+      "text": "You're my one love"
+    },
+    {
+      "text": "My one heart"
+    },
+    {
+      "text": "My one life for sure"
+    },
+    {
+      "text": "Let me tell you one time (girl, I love, girl, I love you)"
+    },
+    {
+      "text": "I'ma tell you one time (girl, I love, girl, I love you)"
+    },
+    {
+      "text": "And I'ma be your one guy"
+    },
+    {
+      "text": "You'll be my number one girl, always makin' time for you"
+    },
+    {
+      "text": "I'ma me tell you one time (girl, I love, girl, I love you)"
+    },
+    {
+      "text": "I'ma tell you one time (girl, I love, girl, I love you)"
+    },
+    {
+      "text": "Me plus you, I'ma tell you one time"
+    },
+    {
+      "text": "Me plus you, I'ma tell you one time"
+    },
+    {
+      "text": "Me plus you, I'ma tell you one time"
+    },
+    {
+      "text": "One time"
+    },
+    {
+      "text": "One time"
+    }
+  ],
+  "source": "source.mp3",
+  "sourceName": "Justin Bieber - One Time.mp3",
+  "status": "ready",
+  "createdAt": 1797585975122,
+  "updatedAt": 1797585975166,
+  "analysis": {
+    "at": 1797591067768,
+    "seconds": 16.1,
+    "separation": "demucs",
+    "whisperModel": "small",
+    "matchedWords": 98,
+    "totalWords": 155,
+    "lyricsHash": "99ba0174fcf30f3768354629a69968e4"
+  },
+  "clip": "clip.mp3"
+}

@@ -1,0 +1,66 @@
+{
+  "id": "wide-awake",
+  "title": "Wide Awake",
+  "artist": "Katy Perry",
+  "credit": "// made with ♥ by @yourname",
+  "theme": "dawn",
+  "language": "en",
+  "fileName": "wide-awake.ts",
+  "fps": 30,
+  "width": 1080,
+  "height": 1920,
+  "start": 153,
+  "end": 201,
+  "bpm": 80.75,
+  "beatOffset": 0.63,
+  "lyrics": [
+    {
+      "text": "Falling from cloud nine (It was out of the blue, I'm)"
+    },
+    {
+      "text": "Crashing from the high"
+    },
+    {
+      "text": "I'm letting go tonight (Yeah, I'm letting you go, I'm)"
+    },
+    {
+      "text": "I'm falling from cloud nine"
+    },
+    {
+      "text": "(I'm wide awake) Thunder rumbling"
+    },
+    {
+      "text": "Castles crumbling (I'm wide awake)"
+    },
+    {
+      "text": "I am trying to hold on"
+    },
+    {
+      "text": "(I'm wide awake) God knows that I tried"
+    },
+    {
+      "text": "Seeing the bright side (I'm wide awake)"
+    },
+    {
+      "text": "But I'm not blind anymore"
+    },
+    {
+      "text": "I'm wide awake (No)",
+      "big": true
+    }
+  ],
+  "source": "source.mp3",
+  "sourceName": "Katy Perry - Wide Awake (Official Video).mp3",
+  "status": "ready",
+  "analysis": {
+    "at": 1797582264789,
+    "separation": "demucs",
+    "whisperModel": "small",
+    "matchedWords": 57,
+    "totalWords": 70,
+    "note": "dipindahkan dari versi pertama"
+  },
+  "createdAt": 1797582264789,
+  "updatedAt": 1797582264789,
+  "clip": "clip.mp3"
+}

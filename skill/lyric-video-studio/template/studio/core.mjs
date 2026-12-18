@@ -1,0 +1,479 @@
+// Lyric Video Studio — logika inti (dipakai server editor / vite.config.js DAN CLI studio/cli.mjs)
+import {spawn, spawnSync} from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+
+export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+export const PUB_DIR = path.join(ROOT, 'public', 'projects'); // data kecil yang dibaca video (project.json, clip, timing…)
+export const WORK_DIR = path.join(ROOT, '.studio', 'work'); // file berat (lagu asli, stem vokal)
+export const TRASH_DIR = path.join(ROOT, '.studio', 'trash');
+export const OUT_DIR = path.join(ROOT, 'out');
+const INDEX_FILE = path.join(ROOT, 'src', 'projects.json');
+const SETTINGS_FILE = path.join(ROOT, '.studio', 'settings.json');
+const IS_WIN = process.platform === 'win32';
+
+export const THEMES = ['dawn', 'neon', 'ocean', 'ember', 'mono'];
+const AUDIO_EXT = ['.mp3', '.wav', '.m4a', '.aac', '.flac', '.ogg', '.opus', '.webm', '.mp4'];
+
+// ------------------------------------------------------------------ util
+export const kebab = (s) =>
+  String(s || '')
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 48) || 'video';
+const readJson = (f, d = null) => {
+  try {
+    return JSON.parse(fs.readFileSync(f, 'utf8'));
+  } catch {
+    return d;
+  }
+};
+const writeJson = (f, o, pretty = true) => {
+  fs.mkdirSync(path.dirname(f), {recursive: true});
+  fs.writeFileSync(f, pretty ? JSON.stringify(o, null, 2) : JSON.stringify(o));
+};
+const r2 = (x) => Math.round(x * 100) / 100;
+export const pubDir = (id) => path.join(PUB_DIR, safeId(id));
+export const workDir = (id) => path.join(WORK_DIR, safeId(id));
+const safeId = (id) => {
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(String(id))) throw httpError(400, `ID proyek tidak valid: ${id}`);
+  return id;
+};
+export const httpError = (code, msg) => Object.assign(new Error(msg), {code});
+
+// "2:33" / "2:33.5" / "153" / 153 → detik
+export const parseTime = (v) => {
+  if (typeof v === 'number') return v;
+  const s = String(v || '').trim();
+  if (!s) return NaN;
+  const parts = s.split(':').map(Number);
+  if (parts.some((x) => !Number.isFinite(x))) return NaN;
+  return parts.reduce((acc, x) => acc * 60 + x, 0);
+};
+export const fmtTime = (t) => {
+  const m = Math.floor(t / 60);
+  return `${m}:${(t - m * 60).toFixed(2).padStart(5, '0')}`;
+};
+
+// Teks lirik (satu baris = satu baris di video). Awali baris dengan "!" untuk menandai klimaks.
+export const parseLyricsText = (text) =>
+  String(text || '')
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .map((l) => (l.startsWith('!') ? {text: l.slice(1).trim(), big: true} : {text: l}));
+export const lyricsToText = (lyrics) => (lyrics || []).map((l) => `${l.big ? '! ' : ''}${l.text}`).join('\n');
+
+const splitWordCount = (text) =>
+  String(text || '')
+    .replace(/[()]/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean).length;
+const lyricShape = (lyrics) => (lyrics || []).map((l) => splitWordCount(l.text)).filter((n) => n > 0);
+
+// ------------------------------------------------------------------ settings & python
+export const settings = () => readJson(SETTINGS_FILE, {});
+export const saveSettings = (patch) => writeJson(SETTINGS_FILE, {...settings(), ...patch});
+
+let pyCache = null;
+export const findPython = () => {
+  if (pyCache) return pyCache;
+  const cands = [];
+  if (process.env.LYRIC_PYTHON) cands.push(process.env.LYRIC_PYTHON.split(' '));
+  if (settings().python) cands.push([settings().python]);
+  if (IS_WIN) cands.push(['py', '-3.12'], ['py', '-3.11'], ['py', '-3'], ['python'], ['python3']);
+  else cands.push(['python3'], ['python']);
+  for (const c of cands) {
+    const r = spawnSync(c[0], [...c.slice(1), '-c', 'import numpy, scipy, sys; print(sys.executable)'], {encoding: 'utf8'});
+    if (r.status === 0) {
+      pyCache = [r.stdout.trim()];
+      return pyCache;
+    }
+  }
+  throw httpError(500, 'Python dengan numpy & scipy tidak ditemukan. Jalankan: pip install -r studio/requirements.txt');
+};
+
+export const checkEnv = () => {
+  const out = {node: process.version};
+  try {
+    const py = findPython();
+    out.python = py[0];
+    const r = spawnSync(
+      py[0],
+      [
+        '-c',
+        'import importlib.util as u, json; print(json.dumps({m: bool(u.find_spec(m)) for m in ["numpy","scipy","imageio_ffmpeg","demucs","torch","stable_whisper"]}))',
+      ],
+      {encoding: 'utf8'},
+    );
+    out.modules = JSON.parse(r.stdout.trim().split('\n').pop());
+  } catch (e) {
+    out.error = e.message;
+  }
+  return out;
+};
+
+// ------------------------------------------------------------------ indeks untuk Remotion
+export const writeIndex = () => {
+  const list = listProjects()
+    .filter((p) => p.hasClip)
+    .map((p) => ({id: p.id, title: p.title, fps: p.fps, durationInFrames: Math.max(1, Math.round((p.end - p.start) * p.fps))}));
+  const prev = fs.existsSync(INDEX_FILE) ? fs.readFileSync(INDEX_FILE, 'utf8') : '';
+  const next = JSON.stringify(list, null, 2);
+  if (prev !== next) fs.writeFileSync(INDEX_FILE, next);
+  return list;
+};
+
+// ------------------------------------------------------------------ proyek
+export const readProject = (id) => {
+  const p = readJson(path.join(pubDir(id), 'project.json'));
+  if (!p) throw httpError(404, `Proyek "${id}" tidak ditemukan`);
+  return p;
+};
+
+const summary = (p) => {
+  const dir = pubDir(p.id);
+  const hasClip = fs.existsSync(path.join(dir, 'clip.mp3'));
+  const timing = readJson(path.join(dir, 'timing.json'));
+  const shape = lyricShape(p.lyrics);
+  const timingOk = Array.isArray(timing) && timing.length === shape.length && timing.every((l, i) => l.length === shape[i]);
+  const outFile = path.join(OUT_DIR, `${p.id}.mp4`);
+  return {
+    ...p,
+    fps: p.fps || 30,
+    lines: shape.length,
+    words: shape.reduce((a, b) => a + b, 0),
+    hasSource: !!p.source && fs.existsSync(path.join(workDir(p.id), p.source)),
+    hasClip,
+    timingOk,
+    stale: hasClip && !timingOk,
+    job: jobs.get(p.id) || null,
+    output: fs.existsSync(outFile) ? {file: `out/${p.id}.mp4`, size: fs.statSync(outFile).size, at: fs.statSync(outFile).mtimeMs} : null,
+  };
+};
+
+export const listProjects = () => {
+  if (!fs.existsSync(PUB_DIR)) return [];
+  return fs
+    .readdirSync(PUB_DIR, {withFileTypes: true})
+    .filter((d) => d.isDirectory() && !d.name.startsWith('.') && !d.name.startsWith('_'))
+    .map((d) => readJson(path.join(PUB_DIR, d.name, 'project.json')))
+    .filter(Boolean)
+    .map(summary)
+    .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+};
+export const getProject = (id) => summary(readProject(id));
+
+const RESERVED = new Set(['api', 'projects', 'src', 'editor', 'node_modules', 'assets', 'new', 'baru', 'favicon-ico']);
+const uniqueId = (base) => {
+  let id = kebab(base);
+  if (RESERVED.has(id) || id.startsWith('vite') || id.startsWith('remotion')) id = `${id}-video`;
+  base = id;
+  let n = 2;
+  while (fs.existsSync(path.join(PUB_DIR, id)) || fs.existsSync(path.join(WORK_DIR, id))) id = `${base}-${n++}`;
+  return id;
+};
+
+const validateMeta = (p) => {
+  if (!String(p.title || '').trim()) throw httpError(400, 'Judul wajib diisi');
+  if (!Number.isFinite(p.start) || p.start < 0) throw httpError(400, 'Waktu mulai tidak valid');
+  if (!Number.isFinite(p.end) || p.end <= p.start + 3) throw httpError(400, 'Waktu selesai harus > mulai + 3 detik');
+  if (p.end - p.start > 180) throw httpError(400, 'Potongan maksimal 3 menit');
+  if (!THEMES.includes(p.theme)) p.theme = 'dawn';
+};
+
+export const createProject = (input) => {
+  const now = Date.now();
+  const lyrics = Array.isArray(input.lyrics) ? input.lyrics : parseLyricsText(input.lyricsText || input.lyrics);
+  const p = {
+    id: uniqueId(input.id || input.title),
+    title: String(input.title || '').trim(),
+    artist: String(input.artist || '').trim(),
+    credit: input.credit || '// made with ♥ by @yourname',
+    theme: input.theme || 'dawn',
+    language: input.language || '',
+    fps: 30,
+    width: 1080,
+    height: 1920,
+    start: parseTime(input.start),
+    end: parseTime(input.end),
+    bpm: 120,
+    beatOffset: 0,
+    lyrics: lyrics.map((l) => ({text: String(l.text).trim(), ...(l.big ? {big: true} : {})})).filter((l) => l.text),
+    source: null,
+    sourceName: null,
+    status: 'draft',
+    createdAt: now,
+    updatedAt: now,
+  };
+  validateMeta(p);
+  fs.mkdirSync(pubDir(p.id), {recursive: true});
+  fs.mkdirSync(workDir(p.id), {recursive: true});
+  writeJson(path.join(pubDir(p.id), 'project.json'), p);
+  return summary(p);
+};
+
+export const updateProject = (id, patch) => {
+  const p = readProject(id);
+  const allowed = ['title', 'artist', 'credit', 'theme', 'language', 'start', 'end', 'lyrics', 'fileName'];
+  const next = {...p};
+  for (const k of allowed) if (k in patch) next[k] = patch[k];
+  if ('lyricsText' in patch) next.lyrics = parseLyricsText(patch.lyricsText);
+  next.start = parseTime(next.start);
+  next.end = parseTime(next.end);
+  validateMeta(next);
+  const cutChanged = next.start !== p.start || next.end !== p.end;
+  const lyricsChanged = JSON.stringify(lyricShape(next.lyrics)) !== JSON.stringify(lyricShape(p.lyrics));
+  if (cutChanged || lyricsChanged) next.status = 'needs-analysis';
+  next.updatedAt = Date.now();
+  writeJson(path.join(pubDir(id), 'project.json'), next);
+  writeIndex();
+  return {...summary(next), needsAnalysis: cutChanged ? 'all' : lyricsChanged ? 'timing' : null};
+};
+
+// Simpan file audio sumber (dari unggahan browser = Buffer, atau dari path lokal = CLI)
+export const setSource = (id, {buffer, fromPath, name}) => {
+  const p = readProject(id);
+  const ext = path.extname(name || fromPath || '').toLowerCase();
+  if (!AUDIO_EXT.includes(ext)) throw httpError(400, `Format audio tidak didukung (${ext || '?'}). Pakai: ${AUDIO_EXT.join(', ')}`);
+  const dir = workDir(id);
+  fs.mkdirSync(dir, {recursive: true});
+  for (const f of fs.readdirSync(dir)) if (f.startsWith('source.')) fs.rmSync(path.join(dir, f));
+  const file = `source${ext}`;
+  if (buffer) fs.writeFileSync(path.join(dir, file), buffer);
+  else fs.copyFileSync(fromPath, path.join(dir, file));
+  for (const f of ['cache.json']) fs.rmSync(path.join(dir, f), {force: true});
+  p.source = file;
+  delete p.clip;
+  p.sourceName = path.basename(name || fromPath);
+  p.status = 'needs-analysis';
+  p.updatedAt = Date.now();
+  writeJson(path.join(pubDir(id), 'project.json'), p);
+  return summary(p);
+};
+
+export const getTiming = (id) => readJson(path.join(pubDir(id), 'timing.json'), []);
+
+export const saveTiming = (id, timing) => {
+  const p = readProject(id);
+  const shape = lyricShape(p.lyrics);
+  const ok =
+    Array.isArray(timing) &&
+    timing.length === shape.length &&
+    timing.every((l, i) => Array.isArray(l) && l.length === shape[i] && l.every((w) => Array.isArray(w) && w.length === 2 && w.every(Number.isFinite)));
+  if (!ok) throw httpError(400, 'Format timing tidak cocok dengan lirik');
+  const f = path.join(pubDir(id), 'timing.json');
+  const bak = path.join(workDir(id), 'timing.backup.json');
+  if (fs.existsSync(f) && !fs.existsSync(bak)) {
+    fs.mkdirSync(workDir(id), {recursive: true});
+    fs.copyFileSync(f, bak);
+  }
+  writeJson(f, timing.map((l) => l.map(([a, b]) => [r2(a), r2(b)])), false);
+  p.updatedAt = Date.now();
+  writeJson(path.join(pubDir(id), 'project.json'), p);
+  return {ok: true, savedAt: p.updatedAt};
+};
+
+export const duplicateProject = (id) => {
+  const p = readProject(id);
+  const nid = uniqueId(`${p.id}-salinan`);
+  fs.cpSync(pubDir(id), pubDir(nid), {recursive: true});
+  if (fs.existsSync(workDir(id))) fs.cpSync(workDir(id), workDir(nid), {recursive: true});
+  const np = {...p, id: nid, title: `${p.title} (salinan)`, createdAt: Date.now(), updatedAt: Date.now()};
+  writeJson(path.join(pubDir(nid), 'project.json'), np);
+  writeIndex();
+  return summary(np);
+};
+
+// Hapus = pindahkan ke .studio/trash (bisa dikembalikan manual)
+export const trashProject = (id) => {
+  readProject(id);
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const dest = path.join(TRASH_DIR, `${id}-${stamp}`);
+  fs.mkdirSync(dest, {recursive: true});
+  fs.renameSync(pubDir(id), path.join(dest, 'public'));
+  if (fs.existsSync(workDir(id))) fs.renameSync(workDir(id), path.join(dest, 'work'));
+  jobs.delete(id);
+  writeIndex();
+  return {ok: true, trash: path.relative(ROOT, dest)};
+};
+
+// ------------------------------------------------------------------ proses anak
+const onLines = (proc, fn) => {
+  let buf = '';
+  const h = (d) => {
+    buf += String(d);
+    const parts = buf.split(/[\r\n]+/);
+    buf = parts.pop();
+    parts.filter(Boolean).forEach(fn);
+  };
+  proc.stdout.on('data', h);
+  proc.stderr.on('data', h);
+};
+export const killTree = (p) => {
+  if (!p || p.exitCode !== null) return;
+  if (IS_WIN) spawn('taskkill', ['/pid', String(p.pid), '/T', '/F']);
+  else p.kill('SIGTERM');
+};
+const npx = (args) => spawn(IS_WIN ? 'npx.cmd' : 'npx', args, {cwd: ROOT, shell: IS_WIN});
+
+// ------------------------------------------------------------------ analisis
+export const jobs = new Map(); // id → {kind, state, pct, msg, log[], startedAt, finishedAt, error}
+
+export const startAnalysis = (id, {model = 'small', steps = 'all', separate = true} = {}, onEvent) => {
+  const p = readProject(id);
+  if (!p.source) throw httpError(400, 'Unggah file lagu dulu');
+  const cur = jobs.get(id);
+  if (cur && cur.state === 'running') throw httpError(409, 'Analisis sedang berjalan');
+  const py = findPython();
+  const args = [path.join(ROOT, 'studio', 'analyze.py'), pubDir(id), workDir(id), '--model', model, '--steps', steps];
+  if (!separate) args.push('--no-separate');
+  const job = {kind: 'analyze', state: 'running', pct: 0, msg: 'Memulai…', log: [], startedAt: Date.now(), finishedAt: 0, error: ''};
+  jobs.set(id, job);
+  const proc = spawn(py[0], [...py.slice(1), ...args], {cwd: ROOT, env: {...process.env, PYTHONIOENCODING: 'utf-8', PYTHONUNBUFFERED: '1'}});
+  job.proc = proc;
+  onLines(proc, (line) => {
+    const m = line.match(/^@@PROGRESS (\d+) (.*)$/);
+    if (m) {
+      job.pct = +m[1];
+      job.msg = m[2];
+    } else if (!/^\s*$/.test(line)) {
+      job.log.push(line);
+      if (job.log.length > 40) job.log.shift();
+    }
+    onEvent?.(job, line);
+  });
+  return new Promise((resolve) => {
+    proc.on('close', (code) => {
+      delete job.proc;
+      job.finishedAt = Date.now();
+      if (job.state === 'cancelled') return resolve(job);
+      job.state = code === 0 ? 'done' : 'error';
+      if (code !== 0) job.error = job.log.filter((l) => !/warn/i.test(l)).slice(-4).join('\n') || `Analisis berhenti (kode ${code})`;
+      writeIndex();
+      onEvent?.(job, '');
+      resolve(job);
+    });
+  });
+};
+export const cancelJob = (id) => {
+  const j = jobs.get(id);
+  if (j?.proc) {
+    j.state = 'cancelled';
+    killTree(j.proc);
+  }
+  return {ok: true};
+};
+export const jobState = (id) => {
+  const j = jobs.get(id);
+  if (!j) return null;
+  const {proc, ...rest} = j;
+  return rest;
+};
+
+// ------------------------------------------------------------------ render (antrean)
+export const renders = []; // {rid, id, file, state, frame, total, encoded, startedAt, finishedAt, error}
+let renderProc = null;
+
+const pump = (onEvent) => {
+  if (renderProc) return;
+  const r = renders.find((x) => x.state === 'queued');
+  if (!r) return;
+  writeIndex();
+  r.state = 'rendering';
+  r.startedAt = Date.now();
+  const args = ['remotion', 'render', 'src/index.jsx', r.id, r.file, '--codec=h264', `--crf=${r.crf}`];
+  if (r.scale && r.scale !== 1) args.push(`--scale=${r.scale}`);
+  renderProc = npx(args);
+  const log = [];
+  onLines(renderProc, (line) => {
+    const m = line.match(/Rendered (\d+)\/(\d+)/);
+    if (m) {
+      r.frame = +m[1];
+      r.total = +m[2];
+    }
+    const e = line.match(/Encoded (\d+)\/(\d+)/);
+    if (e) r.encoded = +e[1];
+    log.push(line);
+    if (log.length > 30) log.shift();
+    onEvent?.(r, line);
+  });
+  renderProc.on('close', (code) => {
+    renderProc = null;
+    r.finishedAt = Date.now();
+    if (r.state !== 'cancelled') {
+      r.state = code === 0 ? 'done' : 'error';
+      if (code !== 0) r.error = log.filter((l) => /error|Error/.test(l)).slice(-3).join('\n') || `Render berhenti (kode ${code})`;
+    }
+    onEvent?.(r, '');
+    pump(onEvent);
+  });
+};
+
+export const queueRender = (id, {name, crf = 18, scale = 1} = {}, onEvent) => {
+  const p = getProject(id);
+  if (!p.hasClip) throw httpError(400, 'Proyek belum dianalisis — belum ada potongan audio');
+  const fname = `${String(name || id).replace(/[^\w.-]/g, '_').replace(/\.mp4$/, '')}.mp4`;
+  const file = `out/${fname}`;
+  if (renders.some((r) => r.file === file && ['queued', 'rendering'].includes(r.state))) throw httpError(409, 'File ini sudah ada di antrean render');
+  fs.mkdirSync(OUT_DIR, {recursive: true});
+  const r = {
+    rid: Math.random().toString(36).slice(2, 9),
+    id,
+    title: p.title,
+    file,
+    crf: Math.max(1, Math.min(51, +crf || 18)),
+    scale: +scale || 1,
+    state: 'queued',
+    frame: 0,
+    total: Math.round((p.end - p.start) * p.fps),
+    encoded: 0,
+    queuedAt: Date.now(),
+    startedAt: 0,
+    finishedAt: 0,
+    error: '',
+  };
+  renders.push(r);
+  pump(onEvent);
+  return r;
+};
+export const cancelRender = (rid) => {
+  const r = renders.find((x) => x.rid === rid);
+  if (!r) throw httpError(404, 'Render tidak ditemukan');
+  if (r.state === 'queued') r.state = 'cancelled';
+  if (r.state === 'rendering') {
+    r.state = 'cancelled';
+    killTree(renderProc);
+  }
+  return {ok: true};
+};
+export const clearRenders = () => {
+  for (let i = renders.length - 1; i >= 0; i--) if (!['queued', 'rendering'].includes(renders[i].state)) renders.splice(i, 1);
+  return {ok: true};
+};
+
+// ------------------------------------------------------------------ still / snapshot
+export const renderStill = (id, frame) =>
+  new Promise((resolve, reject) => {
+    writeIndex();
+    const f = Math.max(0, Math.round(frame || 0));
+    const file = `out/stills/${id}-${String(f).padStart(4, '0')}.png`;
+    fs.mkdirSync(path.join(OUT_DIR, 'stills'), {recursive: true});
+    const p = npx(['remotion', 'still', 'src/index.jsx', id, file, `--frame=${f}`]);
+    const log = [];
+    onLines(p, (l) => log.push(l));
+    p.on('close', (code) => (code === 0 ? resolve({ok: true, file}) : reject(httpError(500, log.slice(-3).join('\n') || 'Gagal membuat snapshot'))));
+  });
+
+// ------------------------------------------------------------------ buka di Explorer / Finder
+export const openPath = (rel) => {
+  const target = rel ? path.resolve(ROOT, rel) : OUT_DIR;
+  if (!target.startsWith(ROOT)) throw httpError(400, 'Path tidak valid');
+  fs.mkdirSync(OUT_DIR, {recursive: true});
+  if (IS_WIN) spawn('explorer', rel && fs.existsSync(target) && fs.statSync(target).isFile() ? ['/select,', target] : [target]);
+  else spawn(process.platform === 'darwin' ? 'open' : 'xdg-open', [rel && fs.statSync(target).isFile() ? path.dirname(target) : target]);
+  return {ok: true};
+};

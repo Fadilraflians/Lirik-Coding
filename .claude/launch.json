@@ -1,0 +1,14 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "lyric-studio",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "studio"
+      ],
+      "port": 5180
+    }
+  ]
+}

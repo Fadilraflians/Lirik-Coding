@@ -1,0 +1,4 @@
+node_modules/
+out/
+.studio/
+public/projects/*/clip.mp3

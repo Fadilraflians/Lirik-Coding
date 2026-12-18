@@ -1,0 +1,59 @@
+{
+  "id": "nina-lirik",
+  "title": "Nina (Lirik)",
+  "artist": ".Feast",
+  "credit": "// made with ♥ by @yourname",
+  "theme": "neon",
+  "style": "code-3d",
+  "styleRefUrl": "",
+  "customTheme": null,
+  "language": "id",
+  "fps": 30,
+  "width": 1080,
+  "height": 1920,
+  "start": 154.1,
+  "end": 214,
+  "bpm": 89.96,
+  "beatOffset": 0.627,
+  "lyrics": [
+    {
+      "text": "Maaf atas perjalanan yang tidak sempurna"
+    },
+    {
+      "text": "Namun percayalah, untukmu kujual dunia"
+    },
+    {
+      "text": "Segala hal kuupayakan untuk melindungi (untuk melindungi)"
+    },
+    {
+      "text": "Tunggu aku kembali lagi esok pagi (selalu janjiku pada dirimu)"
+    },
+    {
+      "text": "Tumbuh lebih baik, cari panggilanmu"
+    },
+    {
+      "text": "Jadi lebih baik dibanding diriku"
+    },
+    {
+      "text": "Dan tertawalah saat ini selepas-lepasnya"
+    },
+    {
+      "text": "Kar'na kelak kau 'kan tersakiti"
+    }
+  ],
+  "source": "source.mp3",
+  "sourceName": ".Feast - Nina (Lirik).mp3",
+  "status": "ready",
+  "createdAt": 1797587280301,
+  "updatedAt": 1797589354461,
+  "analysis": {
+    "at": 1797590818046,
+    "seconds": 21.4,
+    "separation": "demucs",
+    "whisperModel": "small",
+    "matchedWords": 40,
+    "totalWords": 48,
+    "lyricsHash": "5c8eee5d09aee842ea86e6f37d78daaf"
+  },
+  "clip": "clip.mp3"
+}

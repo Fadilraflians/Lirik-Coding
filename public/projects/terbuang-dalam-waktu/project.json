@@ -1,0 +1,60 @@
+{
+  "id": "terbuang-dalam-waktu",
+  "title": "Terbuang Dalam Waktu",
+  "artist": "Barasuara",
+  "credit": "// made with ♥ by @yourname",
+  "theme": "neon",
+  "style": "code-3d",
+  "styleRefUrl": "",
+  "customTheme": null,
+  "customStyle": null,
+  "language": "id",
+  "fps": 30,
+  "width": 1080,
+  "height": 1920,
+  "start": 178,
+  "end": 238,
+  "bpm": 68.96,
+  "beatOffset": 0.209,
+  "lyrics": [
+    {
+      "text": "Melihatmu bersemi dan bermekaran"
+    },
+    {
+      "text": "Tawa candamu berikan kekuatan"
+    },
+    {
+      "text": "Sisa hariku pagi berganti waktu"
+    },
+    {
+      "text": "Memelukmu"
+    },
+    {
+      "text": "Kita kan tua dan kehilangan pegangan"
+    },
+    {
+      "text": "Lihat senyummu memberikan kekuatan"
+    },
+    {
+      "text": "Sisa nafasku cinta tak kenal waktu"
+    },
+    {
+      "text": "Menjagamu"
+    }
+  ],
+  "source": "source.mp3",
+  "sourceName": "Barasuara - Terbuang Dalam Waktu.mp3",
+  "status": "ready",
+  "createdAt": 1797606274075,
+  "updatedAt": 1797606274198,
+  "analysis": {
+    "at": 1797606321310,
+    "seconds": 45.4,
+    "separation": "demucs",
+    "whisperModel": "small",
+    "matchedWords": 29,
+    "totalWords": 31,
+    "lyricsHash": "3ab47c909adaa32bb17dc555a493b20d"
+  },
+  "clip": "clip.mp3"
+}

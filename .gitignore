@@ -1,0 +1,11 @@
+node_modules/
+dist/
+editor/dist/
+out/
+.studio/
+.vercel/
+public/song.*
+public/projects/*/clip.mp3
+*.log
+__pycache__/
+*.pyc

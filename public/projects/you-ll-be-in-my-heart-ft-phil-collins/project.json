@@ -1,0 +1,60 @@
+{
+  "id": "you-ll-be-in-my-heart-ft-phil-collins",
+  "title": "You'll Be in My Heart ft. Phil Collins",
+  "artist": "NIKI",
+  "credit": "// made with ♥ by @yourname",
+  "theme": "neon",
+  "style": "code-3d",
+  "styleRefUrl": "",
+  "customTheme": null,
+  "customStyle": null,
+  "language": "",
+  "fps": 30,
+  "width": 1080,
+  "height": 1920,
+  "start": 0,
+  "end": 40,
+  "bpm": 186.63,
+  "beatOffset": 0.046,
+  "lyrics": [
+    {
+      "text": "Come, stop your crying, it'll be all right"
+    },
+    {
+      "text": "Just take my hand, hold it tight"
+    },
+    {
+      "text": "I will protect you from all around you"
+    },
+    {
+      "text": "I will be here, don't you cry"
+    },
+    {
+      "text": "For one so small, you seem so strong"
+    },
+    {
+      "text": "My arms will hold you, keep you safe and warm"
+    },
+    {
+      "text": "This bond between us can't be broken"
+    },
+    {
+      "text": "I will be here, don't you cry"
+    }
+  ],
+  "source": "source.mp3",
+  "sourceName": "NIKI - You'll Be in My Heart ft. Phil Collins.mp3",
+  "status": "needs-analysis",
+  "createdAt": 1797593936466,
+  "updatedAt": 1797596597144,
+  "analysis": {
+    "at": 1797593976579,
+    "seconds": 37.8,
+    "separation": "demucs",
+    "whisperModel": "small",
+    "matchedWords": 59,
+    "totalWords": 62,
+    "lyricsHash": "9ffe53521b2feb4f95d9c990957681a1"
+  },
+  "clip": "clip.mp3"
+}

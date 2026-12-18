@@ -1,0 +1,38 @@
+[
+  {
+    "id": "terbuang-dalam-waktu",
+    "title": "Terbuang Dalam Waktu",
+    "fps": 30,
+    "durationInFrames": 1800
+  },
+  {
+    "id": "you-ll-be-in-my-heart-ft-phil-collins",
+    "title": "You'll Be in My Heart ft. Phil Collins",
+    "fps": 30,
+    "durationInFrames": 1200
+  },
+  {
+    "id": "nina-lirik",
+    "title": "Nina (Lirik)",
+    "fps": 30,
+    "durationInFrames": 1797
+  },
+  {
+    "id": "shape-of-my-heart",
+    "title": "Shape Of My Heart",
+    "fps": 30,
+    "durationInFrames": 1296
+  },
+  {
+    "id": "one-time",
+    "title": "One Time",
+    "fps": 30,
+    "durationInFrames": 1545
+  },
+  {
+    "id": "wide-awake",
+    "title": "Wide Awake",
+    "fps": 30,
+    "durationInFrames": 1440
+  }
+]
