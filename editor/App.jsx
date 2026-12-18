@@ -1,7 +1,7 @@
 import React, {useEffect, useState} from 'react';
 import Gallery from './Gallery';
 import Editor from './Editor';
-import AuthModal from './AuthModal';
+import AuthPage from './AuthPage';
 import {api} from './api';
 import {useRenders, useToast} from './ui';
 
@@ -19,10 +19,14 @@ export default function App() {
   const toast = useToast();
   const [route, setRoute] = useState(readRoute);
   const [user, setUser] = useState(null);
-  const [authModal, setAuthModal] = useState(null); // null | 'login' | 'register'
+  const [authReady, setAuthReady] = useState(false);
   const renders = useRenders();
   useEffect(() => {
-    api.authMe().then((r) => setUser(r?.user || null)).catch(() => {});
+    api
+      .authMe()
+      .then((r) => setUser(r?.user || null))
+      .catch(() => {})
+      .finally(() => setAuthReady(true));
   }, []);
   useEffect(() => {
     const on = () => setRoute(readRoute());
@@ -30,8 +34,12 @@ export default function App() {
     return () => window.removeEventListener('popstate', on);
   }, []);
   useEffect(() => {
+    if (!user) {
+      document.title = 'Masuk · Lyric Studio';
+      return;
+    }
     document.title = route ? `${route} · Lyric Studio` : 'Lyric Studio';
-  }, [route]);
+  }, [route, user]);
   const go = (id) => {
     const url = id ? `/${id}` : '/';
     if (window.location.pathname !== url || window.location.hash) window.history.pushState(null, '', url);
@@ -42,11 +50,20 @@ export default function App() {
     setUser(null);
     toast('Anda telah keluar dari akun', 'info');
   };
-  const auth = {user, open: (mode = 'login') => setAuthModal(mode), logout};
-  return (
-    <>
-      {route ? <Editor key={route} id={route} go={go} renders={renders} auth={auth} /> : <Gallery go={go} renders={renders} auth={auth} />}
-      {authModal ? <AuthModal mode={authModal} onClose={() => setAuthModal(null)} onSuccess={(u) => setUser(u)} /> : null}
-    </>
-  );
+
+  if (!authReady) {
+    return (
+      <div className="center-msg">
+        <div className="spinner" />
+        <p>Memuat Lyric Studio…</p>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <AuthPage onSuccess={(u) => setUser(u)} />;
+  }
+
+  const auth = {user, logout};
+  return route ? <Editor key={route} id={route} go={go} renders={renders} auth={auth} /> : <Gallery go={go} renders={renders} auth={auth} />;
 }
