@@ -3452,30 +3452,29 @@ button:disabled {
     display: none;
   }
 
-  /* ---- Editor layout: susun vertikal agar tidak kepotong ---- */
+  /* ---- Editor layout: gunakan flex column agar section tidak pernah saling menimpa ---- */
   .app {
+    display: flex;
+    flex-direction: column;
     height: 100dvh;
     width: 100%;
     overflow-y: auto;
     overflow-x: hidden;
     -webkit-overflow-scrolling: touch;
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto auto auto 195px auto auto;
-    grid-template-areas:
-      'top'
-      'stage'
-      'tp'
-      'tl'
-      'left'
-      'right';
   }
 
   .topbar {
+    order: 1;
+    flex: 0 0 auto;
+    width: 100%;
+    position: relative;
+    z-index: 20;
     flex-wrap: wrap;
     height: auto;
     min-height: 52px;
-    padding: 8px 10px;
+    padding: 8px 10px 10px;
     gap: 8px;
+    background: rgba(10, 10, 18, 0.96);
   }
   .home-btn {
     width: 34px;
@@ -3503,6 +3502,7 @@ button:disabled {
     justify-content: flex-start;
     flex-wrap: wrap;
     gap: 6px;
+    padding-top: 2px;
   }
   .top-actions .vsep {
     display: none;
@@ -3534,6 +3534,11 @@ button:disabled {
   }
 
   .stage {
+    order: 2;
+    flex: 0 0 auto;
+    width: 100%;
+    position: relative;
+    z-index: 1;
     min-height: 360px;
     overflow: hidden;
   }
@@ -3559,6 +3564,9 @@ button:disabled {
   }
 
   .transport {
+    order: 3;
+    flex: 0 0 auto;
+    width: 100%;
     flex-wrap: wrap;
     height: auto;
     padding: 10px 12px;
@@ -3598,6 +3606,9 @@ button:disabled {
   }
 
   .timeline {
+    order: 4;
+    flex: 0 0 auto;
+    width: 100%;
     height: 195px;
     min-height: 195px;
   }
@@ -3611,11 +3622,19 @@ button:disabled {
   }
 
   .panel {
+    flex: 0 0 auto;
+    width: 100%;
     overflow: visible;
     max-height: none;
     border-left: none !important;
     border-right: none !important;
     border-top: 1px solid var(--line);
+  }
+  .panel.left {
+    order: 5;
+  }
+  .panel.right {
+    order: 6;
   }
   .tabs button {
     font-size: 12.5px;
