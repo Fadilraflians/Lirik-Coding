@@ -112,10 +112,10 @@ export default function NewProject({onClose, onCreated}) {
       setLink('');
       if (st.result.title) setMeta((m) => ({...m, title: m.title || st.result.title, artist: m.artist || st.result.artist || ''}));
       await pick(f);
-      toast(`Audio dari ${linkKind || 'link'} siap (MP3)`, 'ok');
+      toast(`Audio dari ${linkKind || 'link'} siap`, 'ok');
     } catch (e) {
       dlRef.current = null;
-      setDl((d) => (d ? {...d, state: 'error', error: e.message} : null));
+      setDl((d) => ({...d, state: 'error', error: e.message}));
     }
   };
   const cancelLink = () => {
@@ -270,7 +270,7 @@ export default function NewProject({onClose, onCreated}) {
                 </div>
               )
             ) : (
-              <small className="link-note">Audio diunduh lalu otomatis diubah ke MP3 192 kbps. Gunakan hanya lagu yang boleh kamu pakai.</small>
+              <small className="link-note">Audio diunduh lalu otomatis dimuat ke studio. Gunakan hanya lagu yang boleh kamu pakai.</small>
             )}
           </div>
 

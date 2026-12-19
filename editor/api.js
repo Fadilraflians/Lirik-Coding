@@ -7,6 +7,7 @@ import {
   localProjectSummary,
   processAudioInBrowser,
 } from '../src/engine/localStore';
+import { cancelCloudFetch, cloudFetchState, isCloudFetch, startCloudFetch, takeCloudFile } from './cloudFetch';
 import { adoptOldAccount, listCloud, pullProject, removeProject, saveProject, uploadVideo, videoUrl } from './cloud';
 
 const isJsonRes = (r) => (r.headers.get('content-type') || '').includes('application/json');
@@ -361,10 +362,15 @@ export const api = {
     a.click();
     a.remove();
   },
-  // ambil audio dari link (YouTube/TikTok/…) → MP3 di server
-  fetchLink: (url) => json('POST', '/api/fetch', { url }),
-  fetchState: (token) => fetch(`/api/fetch/${token}`).then(j),
-  cancelFetch: (token) => json('POST', `/api/fetch/${token}/cancel`),
+  // ambil audio dari link (YouTube/TikTok/…): studio lokal → MP3, Vercel → /api/fetch-audio
+  fetchLink: async (url) => {
+    const r = await apiFetch('POST', '/api/fetch', { url });
+    if (!r) throw new Error('Tidak bisa terhubung ke server.');
+    if (!isJsonRes(r)) return startCloudFetch(url, authHeaders());
+    return j(r);
+  },
+  fetchState: async (token) => (isCloudFetch(token) ? cloudFetchState(token) : fetch(`/api/fetch/${token}`).then(j)),
+  cancelFetch: async (token) => (isCloudFetch(token) ? cancelCloudFetch(token) : json('POST', `/api/fetch/${token}/cancel`)),
   analyzeStyle: (url) => json('POST', '/api/style-analyze', { url }),
   uploadStyle: async (file) => {
     const r = await fetch('/api/style-analyze/upload', {
@@ -377,6 +383,7 @@ export const api = {
   styleState: (token) => fetch(`/api/style-analyze/${token}`).then(j),
   cancelStyle: (token) => json('POST', `/api/style-analyze/${token}/cancel`),
   fetchFile: async (token, name) => {
+    if (isCloudFetch(token)) return takeCloudFile(token);
     const r = await fetch(`/api/fetch/${token}/file`);
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `HTTP ${r.status}`);
     return new File([await r.blob()], name || 'audio.mp3', { type: 'audio/mpeg' });
