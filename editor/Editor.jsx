@@ -512,13 +512,13 @@ function EditorInner({data, summary, job, analyze, startFixSync, cancelJob, relo
     }
   };
 
-  const activeExport = renders.list.find((r) => r.id === id && ['queued', 'rendering'].includes(r.state));
+  const activeExport = renders.list.find((r) => r.id === id && !r.stale && (!r.cloud || r.full) && ['queued', 'rendering'].includes(r.state));
   const exportPct = activeExport?.total ? Math.round((activeExport.frame / activeExport.total) * 100) : 0;
 
   const saveVideoToFolder = async () => {
     if (!summary.hasClip) return toast('Analisis lagu dulu sebelum menyimpan video', 'err');
     if (running) return toast('Tunggu proses penyelarasan selesai dulu', 'info');
-    if (activeExport) {
+    if (activeExport && (!activeExport.cloud || (!dirty && !metaDirty))) {
       renders.markDownload?.(activeExport.rid);
       setShowQueue(true);
       return toast(`Video sedang disiapkan (${exportPct}%) — akan otomatis ter-download saat selesai`, 'info');
@@ -528,6 +528,12 @@ function EditorInner({data, summary, job, analyze, startFixSync, cancelJob, relo
       const hadUnsaved = dirty || metaDirty;
       if (dirty && !(await save())) return;
       if (metaDirty) await saveMeta();
+      const ready = api.readyVideo(id);
+      if (ready) {
+        api.downloadVideo(ready);
+        toast(`Mengunduh video ${ready}…`, 'ok');
+        return;
+      }
       const latest = !hadUnsaved ? await api.project(id).catch(() => summary) : null;
       if (!hadUnsaved && latest?.output?.fresh) {
         if (latest.output.cloudId) await api.downloadCloudVideo(latest.output.cloudId);

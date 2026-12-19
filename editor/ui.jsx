@@ -337,7 +337,7 @@ export function useRenders() {
                   api.downloadVideo(r.file);
                   toast(`Video selesai & mulai diunduh: ${r.file}`, 'ok', {label: 'Unduh lagi', run: () => api.downloadVideo(r.file)});
                 } else {
-                  toast(r.cloud ? `Video ${r.file} selesai!` : `Video berhasil disimpan di ${r.file}!`, 'ok', {label: 'Download', run: () => api.downloadVideo(r.file)});
+                  toast(r.cloud ? (r.auto ? 'MP4 sudah siap — klik Simpan untuk mengunduh' : `Video ${r.file} selesai!`) : `Video berhasil disimpan di ${r.file}!`, 'ok', {label: 'Download', run: () => api.downloadVideo(r.file)});
                 }
               } else if (old && ['queued', 'rendering'].includes(old) && r.state === 'error') {
                 autoDlRef.current.delete(r.rid);
@@ -354,6 +354,8 @@ export function useRenders() {
   const active = list.some((r) => ['queued', 'rendering'].includes(r.state));
   useEffect(() => {
     refresh();
+    window.addEventListener('ls-renders', refresh);
+    return () => window.removeEventListener('ls-renders', refresh);
   }, [refresh]);
   useEffect(() => {
     if (!active) return;

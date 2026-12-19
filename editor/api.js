@@ -8,7 +8,7 @@ import {
   processAudioInBrowser,
 } from '../src/engine/localStore';
 import { cancelCloudFetch, cloudFetchState, isCloudFetch, startCloudFetch, takeCloudFile } from './cloudFetch';
-import { cancelCloudRender, clearCloudRenders, cloudRenders, renderedVideo, startCloudRender } from './cloudRender';
+import { cancelCloudRender, clearCloudRenders, cloudRenders, hasCurrentRender, markChanged, readyVideo, renderedVideo, startCloudRender } from './cloudRender';
 import { loadProject } from '../src/engine/loadProject';
 import { StudioOffline, alignJob, cancelAlign, startAlign } from './studioBridge';
 import { adoptOldAccount, listCloud, pullProject, removeProject, saveProject, uploadVideo, videoUrl } from './cloud';
@@ -107,6 +107,26 @@ const authRequest = async (action, body) => {
   return res;
 };
 
+// Siapkan MP4 di latar supaya "Simpan" langsung mengunduh: segera setelah Perbaiki,
+// atau setelah pengguna berhenti mengedit sejenak. Gagal/studio mati → diam saja, Simpan tetap bisa merender.
+const autoTimers = new Map();
+const AUTO_IDLE_MS = 45000;
+const projectChanged = (id, delay = AUTO_IDLE_MS) => {
+  markChanged(id);
+  clearTimeout(autoTimers.get(id));
+  autoTimers.set(
+    id,
+    setTimeout(async () => {
+      const rec = await getLocalProject(id);
+      const model = rec?.project?.analysis?.whisperModel;
+      if (!rec?.clipBlob || !model || model === 'browser-sync' || rec.ownerId !== getCurrentUser()?.id) return;
+      if (!timingMatches(rec.project.lyrics, rec.timing) || alignJob(id)?.state === 'running' || hasCurrentRender(id)) return;
+      await api.render(id, { crf: 18, auto: true }).catch(() => null);
+      window.dispatchEvent(new Event('ls-renders'));
+    }, delay),
+  );
+};
+
 // Dengarkan lagunya lewat Whisper di studio lokal, lalu simpan timing per kata ke proyek cloud.
 const alignWithStudio = async (rec, opts) => {
   const { project } = rec;
@@ -141,6 +161,7 @@ const alignWithStudio = async (rec, opts) => {
         clipBlob,
         project: { ...cur.project, language, bpm, beatOffset, analysis, clip: 'clip.mp3', status: 'ready', updatedAt: Date.now() },
       });
+      projectChanged(rec.id, 3000);
     },
   );
 };
@@ -256,6 +277,7 @@ export const api = {
     rec.project = next;
     rec.timing = timing;
     await saveProject(rec);
+    projectChanged(id);
     return localProjectSummary(rec);
   },
   remove: async (id) => {
@@ -264,6 +286,8 @@ export const api = {
     if ((projectsIndex || []).some((x) => x.id === id) && !(await getLocalProject(id))) {
       throw new Error('Proyek contoh di Vercel tidak bisa dihapus dari galeri bawaan.');
     }
+    clearTimeout(autoTimers.get(id));
+    markChanged(id);
     await removeProject(id);
     return { ok: true };
   },
@@ -361,9 +385,11 @@ export const api = {
     if (r && isJsonRes(r)) return j(r);
     const rec = await getLocalProject(id);
     if (!rec?.project) throw new Error('Menyimpan timing proyek bawaan memerlukan server studio lokal.');
+    if (JSON.stringify(rec.timing) === JSON.stringify(timing)) return { ok: true }; // tanpa perubahan: MP4 lama tetap berlaku
     rec.timing = timing;
     rec.project.updatedAt = Date.now();
     await saveProject(rec);
+    projectChanged(id);
     return { ok: true };
   },
   still: (id, frame) => json('POST', `/api/projects/${id}/still`, { frame }),
@@ -393,13 +419,17 @@ export const api = {
   render: async (id, opts) => {
     const r = await apiFetch('POST', '/api/renders', { id, ...opts });
     if (r && isJsonRes(r)) return j(r);
+    clearTimeout(autoTimers.get(id));
+    const owner = getCurrentUser()?.id;
     const data = await loadProject(id, String(Date.now()));
     return startCloudRender(data, opts || {}, (video) =>
+      getCurrentUser()?.id === owner &&
       uploadVideo(id, video).catch((e) =>
         window.dispatchEvent(new CustomEvent('ls-cloud-error', { detail: `MP4 terunduh, tetapi gagal disimpan ke cloud: ${e.message}` })),
       ),
     );
   },
+  readyVideo,
   cancelRender: async (rid) => (await cancelCloudRender(rid)) || json('POST', `/api/renders/${rid}/cancel`),
   clearRenders: async () => {
     const r = await apiFetch('POST', '/api/renders/clear');
