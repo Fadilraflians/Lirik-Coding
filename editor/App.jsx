@@ -29,6 +29,11 @@ export default function App() {
       .finally(() => setAuthReady(true));
   }, []);
   useEffect(() => {
+    const on = (e) => toast(e.detail, 'err');
+    window.addEventListener('ls-cloud-error', on);
+    return () => window.removeEventListener('ls-cloud-error', on);
+  }, [toast]);
+  useEffect(() => {
     const on = () => setRoute(readRoute());
     window.addEventListener('popstate', on);
     return () => window.removeEventListener('popstate', on);

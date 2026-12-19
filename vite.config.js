@@ -1,4 +1,4 @@
-import {defineConfig} from 'vite';
+import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -43,7 +43,7 @@ const routes = [
   [
     'PUT',
     /^\/api\/projects\/([\w-]+)\/audio$/,
-    async (req, id) => core.setSource(id, {buffer: await readRaw(req), name: decodeURIComponent(req.headers['x-filename'] || 'audio.mp3')}),
+    async (req, id) => core.setSource(id, { buffer: await readRaw(req), name: decodeURIComponent(req.headers['x-filename'] || 'audio.mp3') }),
   ],
   [
     'POST',
@@ -54,7 +54,7 @@ const routes = [
       return core.jobState(id);
     },
   ],
-  ['GET', /^\/api\/projects\/([\w-]+)\/job$/, (req, id) => core.jobState(id) || {state: 'idle'}],
+  ['GET', /^\/api\/projects\/([\w-]+)\/job$/, (req, id) => core.jobState(id) || { state: 'idle' }],
   ['POST', /^\/api\/projects\/([\w-]+)\/job\/cancel$/, (req, id) => core.cancelJob(id)],
   ['GET', /^\/api\/projects\/([\w-]+)\/timing$/, (req, id) => core.getTiming(id)],
   ['POST', /^\/api\/projects\/([\w-]+)\/timing$/, async (req, id) => core.saveTiming(id, (await readJson(req)).timing)],
@@ -97,7 +97,7 @@ const routes = [
 // ---------------------------------------------------------------- file proyek
 // Vite hanya mengenal file public/ yang ada saat server dinyalakan, jadi file proyek
 // (yang dibuat belakangan oleh analisis) dilayani sendiri di sini — termasuk Range untuk audio.
-const MIME = {'.json': 'application/json', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.png': 'image/png', '.jpg': 'image/jpeg'};
+const MIME = { '.json': 'application/json', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.png': 'image/png', '.jpg': 'image/jpeg' };
 const serveProjectFile = (req, res) => {
   const rel = decodeURIComponent(req.url.split('?')[0].replace(/^\/projects\//, ''));
   const file = path.join(core.PUB_DIR, rel);
@@ -122,7 +122,7 @@ const serveProjectFile = (req, res) => {
     res.setHeader('Content-Range', `bytes ${start}-${end}/${size}`);
     res.setHeader('Content-Length', end - start + 1);
     if (req.method === 'HEAD') return res.end();
-    return fs.createReadStream(file, {start, end}).pipe(res);
+    return fs.createReadStream(file, { start, end }).pipe(res);
   }
   res.setHeader('Content-Length', size);
   if (req.method === 'HEAD') return res.end();
@@ -147,7 +147,7 @@ const studioApi = () => ({
           res.setHeader('Cache-Control', 'no-store');
           return fs.createReadStream(file).pipe(res);
         } catch (e) {
-          return send(res, e.code || 500, {error: String(e.message || e)});
+          return send(res, e.code || 500, { error: String(e.message || e) });
         }
       }
       const outDl = url.match(/^\/api\/out\/(.+)$/);
@@ -155,7 +155,7 @@ const studioApi = () => ({
         const fname = path.basename(decodeURIComponent(outDl[1]));
         const file = path.join(core.OUT_DIR, fname);
         if (!file.startsWith(core.OUT_DIR + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
-          return send(res, 404, {error: 'File video belum tersedia'});
+          return send(res, 404, { error: 'File video belum tersedia' });
         }
         res.setHeader('Content-Type', 'video/mp4');
         res.setHeader('Content-Disposition', `attachment; filename="${fname}"`);
@@ -164,12 +164,12 @@ const studioApi = () => ({
         return fs.createReadStream(file).pipe(res);
       }
       const hit = routes.find(([m, re]) => m === req.method && re.test(url));
-      if (!hit) return send(res, 404, {error: 'Tidak ditemukan'});
+      if (!hit) return send(res, 404, { error: 'Tidak ditemukan' });
       try {
         const [, ...params] = url.match(hit[1]);
         send(res, 200, await hit[2](req, ...params));
       } catch (e) {
-        send(res, e.code && Number.isInteger(e.code) ? e.code : 500, {error: String(e.message || e)});
+        send(res, e.code && Number.isInteger(e.code) ? e.code : 500, { error: String(e.message || e) });
       }
     });
   },
@@ -186,8 +186,8 @@ export default defineConfig({
   server: {
     port: 5180,
     strictPort: true,
-    fs: {allow: [path.resolve('.')]},
+    fs: { allow: [path.resolve('.')] },
     // jangan reload halaman setiap kali file proyek/indeks ditulis
-    watch: {ignored: ['**/public/projects/**', '**/.studio/**', '**/out/**', '**/src/projects.json']},
+    watch: { ignored: ['**/public/projects/**', '**/.studio/**', '**/out/**', '**/src/projects.json'] },
   },
 });

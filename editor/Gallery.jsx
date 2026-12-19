@@ -1,16 +1,16 @@
-import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {Icon} from './icons';
-import {api, ago, fmtShort, mb} from './api';
-import {Confirm, IconBtn, Menu, RenderDialog, RenderQueue, RenderQueueButton, themeBg, useToast} from './ui';
-import {THEMES} from '../src/engine/themes';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Icon } from './icons';
+import { api, ago, fmtShort, mb } from './api';
+import { Confirm, IconBtn, Menu, RenderDialog, RenderQueue, RenderQueueButton, themeBg, useToast } from './ui';
+import { THEMES } from '../src/engine/themes';
 import NewProject from './NewProject';
 
 const statusOf = (p) => {
-  if (p.job?.state === 'running') return {key: 'run', cls: 'run', label: `Menganalisis ${p.job.pct}%`};
-  if (p.job?.state === 'error') return {key: 'todo', cls: 'err', label: 'Analisis gagal'};
-  if (!p.hasSource) return {key: 'todo', cls: 'draft', label: 'Belum ada lagu'};
-  if (!p.hasClip || p.stale || p.status === 'needs-analysis') return {key: 'todo', cls: 'warn', label: 'Perlu analisis'};
-  return {key: 'ready', cls: 'ok', label: 'Siap'};
+  if (p.job?.state === 'running') return { key: 'run', cls: 'run', label: `Menganalisis ${p.job.pct}%` };
+  if (p.job?.state === 'error') return { key: 'todo', cls: 'err', label: 'Analisis gagal' };
+  if (!p.hasSource) return { key: 'todo', cls: 'draft', label: 'Belum ada lagu' };
+  if (!p.hasClip || p.stale || p.status === 'needs-analysis') return { key: 'todo', cls: 'warn', label: 'Perlu analisis' };
+  return { key: 'ready', cls: 'ok', label: 'Siap' };
 };
 const FILTERS = [
   ['all', 'Semua'],
@@ -23,7 +23,7 @@ const greeting = () => {
   return h < 11 ? 'Selamat pagi' : h < 15 ? 'Selamat siang' : h < 19 ? 'Selamat sore' : 'Selamat malam';
 };
 
-export default function Gallery({go, renders, auth}) {
+export default function Gallery({ go, renders, auth }) {
   const toast = useToast();
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [list, setList] = useState(null);
@@ -35,6 +35,7 @@ export default function Gallery({go, renders, auth}) {
   const [showNew, setShowNew] = useState(false);
   const [showQueue, setShowQueue] = useState(false);
   const [showEnv, setShowEnv] = useState(false);
+  const [videoUp, setVideoUp] = useState(null);
   const [renderFor, setRenderFor] = useState(null);
   const [confirm, setConfirm] = useState(null);
   const [installPrompt, setInstallPrompt] = useState(null);
@@ -79,7 +80,7 @@ export default function Gallery({go, renders, auth}) {
   const refresh = useCallback(() => api.projects().then(setList).catch((e) => toast(e.message, 'err')), [toast]);
   useEffect(() => {
     refresh();
-    api.env().then(setEnv).catch(() => {});
+    api.env().then(setEnv).catch(() => { });
   }, [refresh]);
   useEffect(() => localStorage.setItem('gx-view', view), [view]);
   const running = list?.some((p) => p.job?.state === 'running');
@@ -102,14 +103,16 @@ export default function Gallery({go, renders, auth}) {
   const askDelete = (p) =>
     setConfirm({
       title: `Hapus “${p.title}”?`,
-      text: 'Proyek dipindahkan ke folder .studio/trash (masih bisa dikembalikan manual). File MP4 di out/ tidak ikut terhapus.',
+      text: p.localOnly
+        ? 'Proyek, audio, dan MP4-nya dihapus permanen dari akunmu di semua perangkat.'
+        : 'Proyek dipindahkan ke folder .studio/trash (masih bisa dikembalikan manual). File MP4 di out/ tidak ikut terhapus.',
       okLabel: 'Hapus',
       danger: true,
       onOk: () =>
         api
           .remove(p.id)
           .then(refresh)
-          .then(() => toast(`“${p.title}” dipindah ke .studio/trash`, 'ok'))
+          .then(() => toast(p.localOnly ? `“${p.title}” dihapus` : `“${p.title}” dipindah ke .studio/trash`, 'ok'))
           .catch((e) => toast(e.message, 'err')),
     });
   const duplicate = (p) =>
@@ -140,12 +143,42 @@ export default function Gallery({go, renders, auth}) {
   const envOk = env?.python && mods.imageio_ffmpeg;
   const envFull = envOk && mods.demucs && mods.stable_whisper;
 
+  // pilih MP4 hasil render lalu simpan ke Vercel Blob untuk akun ini
+  const pickVideo = (p) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'video/mp4,.mp4';
+    input.onchange = async () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      if (file.size > 300 * 1024 * 1024) return toast('MP4 maksimal 300 MB', 'err');
+      setVideoUp({ title: p.title, pct: 0 });
+      try {
+        await api.uploadVideo(p.id, file, (x) => setVideoUp({ title: p.title, pct: Math.round(x * 100) }));
+        toast(`MP4 “${p.title}” tersimpan di cloud`, 'ok');
+        await refresh();
+      } catch (e) {
+        toast(`Gagal menyimpan MP4: ${e.message}`, 'err');
+      } finally {
+        setVideoUp(null);
+      }
+    };
+    input.click();
+  };
+
   const actions = (p) => [
-    {icon: 'edit', label: 'Buka editor', run: () => go(p.id)},
-    {icon: 'render', label: 'Render MP4…', run: () => setRenderFor(p), disabled: !p.hasClip},
-    {icon: 'copy', label: 'Duplikat', run: () => duplicate(p)},
-    p.output ? {icon: 'folder', label: 'Tampilkan MP4', run: () => api.open(p.output.file)} : null,
-    {icon: 'trash', label: 'Hapus…', danger: true, run: () => askDelete(p), disabled: p.job?.state === 'running'},
+    { icon: 'edit', label: 'Buka editor', run: () => go(p.id) },
+    { icon: 'render', label: 'Render MP4…', run: () => setRenderFor(p), disabled: !p.hasClip },
+    { icon: 'copy', label: 'Duplikat', run: () => duplicate(p) },
+    p.output?.cloudId
+      ? { icon: 'download', label: 'Unduh MP4', run: () => api.downloadCloudVideo(p.id).catch((e) => toast(e.message, 'err')) }
+      : p.output
+        ? { icon: 'folder', label: 'Tampilkan MP4', run: () => api.open(p.output.file) }
+        : null,
+    p.localOnly || p.readonly
+      ? { icon: 'upload', label: p.output ? 'Ganti MP4 di cloud…' : 'Simpan MP4 ke cloud…', run: () => pickVideo(p), disabled: !!videoUp }
+      : null,
+    { icon: 'trash', label: 'Hapus…', danger: true, run: () => askDelete(p), disabled: p.job?.state === 'running' },
   ];
 
   return (
@@ -276,7 +309,7 @@ export default function Gallery({go, renders, auth}) {
                 ) : null}
                 {last ? (
                   <button className="gx-continue" onClick={() => go(last.id)}>
-                    <span className="sw-dot" style={{background: `linear-gradient(135deg, ${(THEMES[last.theme] || THEMES.dawn).swatch.join(',')})`}} />
+                    <span className="sw-dot" style={{ background: `linear-gradient(135deg, ${(THEMES[last.theme] || THEMES.dawn).swatch.join(',')})` }} />
                     <span>
                       <small>Lanjutkan</small>
                       <b>{last.title}</b>
@@ -311,7 +344,7 @@ export default function Gallery({go, renders, auth}) {
               ['film', counts.all, 'Proyek', 'video lirik tersimpan'],
               ['clock', fmtShort(totalSec), 'Total durasi', 'semua potongan lagu'],
               ['text', totalWords, 'Kata tersinkron', 'timing per kata'],
-              ['render', counts.mp4, 'Sudah dirender', 'file MP4 di folder out/'],
+              ['render', counts.mp4, 'Sudah dirender', 'file MP4 tersimpan'],
             ].map(([ic, v, l, d]) => (
               <div key={l} className="gx-stat">
                 <div className="gx-stat-ic">
@@ -331,6 +364,11 @@ export default function Gallery({go, renders, auth}) {
             <h2>
               Proyek <span>{shown.length}</span>
             </h2>
+            {videoUp ? (
+              <span className="gx-chip">
+                <Icon name="upload" size={12} /> Mengunggah MP4 “{videoUp.title}” {videoUp.pct}%
+              </span>
+            ) : null}
             <div className="gx-filters">
               {FILTERS.map(([k, l]) => (
                 <button key={k} className={filter === k ? 'on' : ''} onClick={() => setFilter(k)}>
@@ -384,7 +422,7 @@ export default function Gallery({go, renders, auth}) {
                 const t = THEMES[p.theme] || THEMES.dawn;
                 return (
                   <div key={p.id} className="gx-row" onDoubleClick={() => go(p.id)}>
-                    <div className="gx-row-thumb" style={{background: themeBg(p.theme)}} onClick={() => go(p.id)}>
+                    <div className="gx-row-thumb" style={{ background: themeBg(p.theme) }} onClick={() => go(p.id)}>
                       <Icon name="play" size={14} />
                     </div>
                     <div className="gx-row-name">
@@ -399,7 +437,7 @@ export default function Gallery({go, renders, auth}) {
                       {p.lines} baris · {p.words} kata
                     </span>
                     <span className="gx-chip">
-                      <i className="gx-sw" style={{background: `linear-gradient(90deg, ${t.swatch[0]}, ${t.swatch[1]})`}} /> {t.label}
+                      <i className="gx-sw" style={{ background: `linear-gradient(90deg, ${t.swatch[0]}, ${t.swatch[1]})` }} /> {t.label}
                     </span>
                     <span className={`gx-status ${st.cls}`}>{st.label}</span>
                     <span className="gx-when">{ago(p.updatedAt)}</span>
@@ -446,13 +484,13 @@ export default function Gallery({go, renders, auth}) {
 }
 
 // ------------------------------------------------------------ kartu proyek
-function ProjectCard({p, go, onRender, onDelete, actions}) {
+function ProjectCard({ p, go, onRender, onDelete, actions }) {
   const st = statusOf(p);
   const t = THEMES[p.theme] || THEMES.dawn;
-  const bars = useMemo(() => Array.from({length: 22}, (_, i) => 0.25 + 0.75 * Math.abs(Math.sin(i * 1.7 + p.id.length))), [p.id]);
+  const bars = useMemo(() => Array.from({ length: 22 }, (_, i) => 0.25 + 0.75 * Math.abs(Math.sin(i * 1.7 + p.id.length))), [p.id]);
   return (
-    <div className="gx-card" style={{'--a': t.swatch[0], '--b': t.swatch[1]}} onDoubleClick={() => go(p.id)}>
-      <div className="gx-thumb" style={{background: themeBg(p.theme)}} onClick={() => go(p.id)}>
+    <div className="gx-card" style={{ '--a': t.swatch[0], '--b': t.swatch[1] }} onDoubleClick={() => go(p.id)}>
+      <div className="gx-thumb" style={{ background: themeBg(p.theme) }} onClick={() => go(p.id)}>
         <div className="gx-phone">
           <div className="gx-phone-top">
             <i />
@@ -461,15 +499,15 @@ function ProjectCard({p, go, onRender, onDelete, actions}) {
             <span>{p.id}.ts</span>
           </div>
           <div className="gx-code">
-            <i style={{width: '58%'}} />
-            <i style={{width: '76%', background: t.swatch[1]}} />
-            <i style={{width: '44%', background: t.swatch[0]}} />
-            <i className="typing" style={{width: '66%'}} />
+            <i style={{ width: '58%' }} />
+            <i style={{ width: '76%', background: t.swatch[1] }} />
+            <i style={{ width: '44%', background: t.swatch[0] }} />
+            <i className="typing" style={{ width: '66%' }} />
           </div>
           <div className="gx-phone-title">{p.title}</div>
           <div className="gx-eq">
             {bars.map((h, i) => (
-              <i key={i} style={{height: `${h * 100}%`, animationDelay: `${(i % 7) * 0.09}s`}} />
+              <i key={i} style={{ height: `${h * 100}%`, animationDelay: `${(i % 7) * 0.09}s` }} />
             ))}
           </div>
         </div>
@@ -483,7 +521,7 @@ function ProjectCard({p, go, onRender, onDelete, actions}) {
         ) : null}
         {p.job?.state === 'running' ? (
           <div className="gx-prog">
-            <div style={{width: `${p.job.pct}%`}} />
+            <div style={{ width: `${p.job.pct}%` }} />
           </div>
         ) : null}
         <div className="gx-hover">
@@ -519,7 +557,7 @@ function ProjectCard({p, go, onRender, onDelete, actions}) {
           </div>
         </div>
         <div className="gx-theme">
-          <i className="gx-sw" style={{background: `linear-gradient(90deg, ${t.swatch[0]}, ${t.swatch[1]})`}} /> {t.label}
+          <i className="gx-sw" style={{ background: `linear-gradient(90deg, ${t.swatch[0]}, ${t.swatch[1]})` }} /> {t.label}
           {p.bpm ? <span>· {Math.round(p.bpm)} BPM</span> : null}
         </div>
       </div>
@@ -543,10 +581,10 @@ function ProjectCard({p, go, onRender, onDelete, actions}) {
 }
 
 // ------------------------------------------------------------ ilustrasi hero (animasi CSS)
-function HeroShowcase({theme, title}) {
+function HeroShowcase({ theme, title }) {
   const t = THEMES[theme] || THEMES.dawn;
   return (
-    <div className="gx-show" style={{'--a': t.swatch[0], '--b': t.swatch[1], background: themeBg(theme)}}>
+    <div className="gx-show" style={{ '--a': t.swatch[0], '--b': t.swatch[1], background: themeBg(theme) }}>
       <div className="gx-show-glow" />
       <div className="gx-show-panel">
         <div className="gx-phone-top">
@@ -572,8 +610,8 @@ function HeroShowcase({theme, title}) {
         </div>
         <div className="gx-show-title">{title}</div>
         <div className="gx-eq big">
-          {Array.from({length: 32}, (_, i) => (
-            <i key={i} style={{height: `${25 + 75 * Math.abs(Math.sin(i * 0.9))}%`, animationDelay: `${(i % 8) * 0.08}s`}} />
+          {Array.from({ length: 32 }, (_, i) => (
+            <i key={i} style={{ height: `${25 + 75 * Math.abs(Math.sin(i * 0.9))}%`, animationDelay: `${(i % 8) * 0.08}s` }} />
           ))}
         </div>
       </div>

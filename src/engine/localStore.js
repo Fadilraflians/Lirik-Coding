@@ -51,6 +51,18 @@ export const saveLocalProject = async (record) => {
   return record;
 };
 
+// Ubah satu rekaman secara atomik (baca + tulis dalam satu transaksi).
+export const patchLocalProject = async (id, fn) => {
+  if (!id || !hasIdb()) return;
+  await txRun('readwrite', (s) => {
+    const req = s.get(id);
+    req.onsuccess = () => {
+      const next = req.result && fn(req.result);
+      if (next) s.put(next);
+    };
+  });
+};
+
 export const deleteLocalProject = async (id) => {
   if (!id || !hasIdb()) return;
   await txRun('readwrite', (s) => s.delete(id)).catch(() => null);

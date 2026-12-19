@@ -1,5 +1,5 @@
-import {staticFile} from 'remotion';
-import {getLocalProject} from './localStore';
+import { staticFile } from 'remotion';
+import { getLocalProject } from './localStore';
 
 const blobUrlCache = new Map();
 const getAudioBlobUrl = (id, blob, stamp) => {
@@ -8,7 +8,7 @@ const getAudioBlobUrl = (id, blob, stamp) => {
   if (prev && prev.stamp === stamp && prev.blob === blob) return prev.url;
   if (prev) URL.revokeObjectURL(prev.url);
   const url = URL.createObjectURL(blob);
-  blobUrlCache.set(id, {stamp, blob, url});
+  blobUrlCache.set(id, { stamp, blob, url });
   return url;
 };
 
@@ -41,5 +41,5 @@ export const loadProject = async (id, bust = '') => {
   const [timing, energy, vocal] = await Promise.all([get('timing.json', true), get('energy.json', true), get('vocal.json', true)]);
   // klip audio dibuat oleh analisis (studio/analyze.py)
   const audioUrl = project.clip || project.status === 'ready' ? `${base}/${project.clip || 'clip.mp3'}${q}` : null;
-  return {project, timing, energy, vocal, audioUrl};
+  return { project, timing, energy, vocal, audioUrl };
 };

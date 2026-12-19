@@ -524,7 +524,8 @@ function EditorInner({data, summary, job, analyze, startFixSync, cancelJob, relo
       if (metaDirty) await saveMeta();
       const latest = !hadUnsaved ? await api.project(id).catch(() => summary) : null;
       if (!hadUnsaved && latest?.output?.fresh) {
-        api.downloadVideo(latest.output.file);
+        if (latest.output.cloudId) await api.downloadCloudVideo(latest.output.cloudId);
+        else api.downloadVideo(latest.output.file);
         toast(`Mengunduh video ${latest.output.file}…`, 'ok');
         return;
       }

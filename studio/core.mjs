@@ -719,18 +719,18 @@ export const cancelStyleAnalysis = (token) => {
 
 // ------------------------------------------------------------------ autentikasi (register / login / sesi)
 const hashPassword = (password, saltHex) => crypto.scryptSync(String(password), saltHex, 64).toString('hex');
-const publicUser = (u) => ({id: u.id, name: u.name, email: u.email, createdAt: u.createdAt});
+const publicUser = (u) => ({ id: u.id, name: u.name, email: u.email, createdAt: u.createdAt });
 const normEmail = (e) => String(e || '').trim().toLowerCase();
 const isEmail = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 const createSession = (userId) => {
   const token = crypto.randomBytes(24).toString('hex');
   const sessions = readJson(SESSIONS_FILE, {});
-  sessions[token] = {userId, createdAt: Date.now()};
+  sessions[token] = { userId, createdAt: Date.now() };
   writeJson(SESSIONS_FILE, sessions);
   return token;
 };
 
-export const registerUser = ({name, email, password}) => {
+export const registerUser = ({ name, email, password }) => {
   const nm = String(name || '').trim();
   const em = normEmail(email);
   const pw = String(password || '');
@@ -750,10 +750,10 @@ export const registerUser = ({name, email, password}) => {
   };
   users.push(user);
   writeJson(USERS_FILE, users);
-  return {user: publicUser(user), token: createSession(user.id)};
+  return { user: publicUser(user), token: createSession(user.id) };
 };
 
-export const loginUser = ({email, password}) => {
+export const loginUser = ({ email, password }) => {
   const em = normEmail(email);
   const pw = String(password || '');
   if (!isEmail(em) || !pw) throw httpError(400, 'Email dan password wajib diisi');
@@ -763,18 +763,18 @@ export const loginUser = ({email, password}) => {
   const a = Buffer.from(hashPassword(pw, user.salt), 'hex');
   const b = Buffer.from(user.hash, 'hex');
   if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) throw httpError(401, 'Email atau password salah');
-  return {user: publicUser(user), token: createSession(user.id)};
+  return { user: publicUser(user), token: createSession(user.id) };
 };
 
 export const getSessionUser = (token) => {
   const t = String(token || '').replace(/^Bearer\s+/i, '').trim();
-  if (!t) return {user: null};
+  if (!t) return { user: null };
   const sessions = readJson(SESSIONS_FILE, {});
   const sess = sessions[t];
-  if (!sess) return {user: null};
+  if (!sess) return { user: null };
   const users = readJson(USERS_FILE, []);
   const user = users.find((u) => u.id === sess.userId);
-  return {user: user ? publicUser(user) : null};
+  return { user: user ? publicUser(user) : null };
 };
 
 export const logoutUser = (token) => {
@@ -786,5 +786,5 @@ export const logoutUser = (token) => {
       writeJson(SESSIONS_FILE, sessions);
     }
   }
-  return {ok: true};
+  return { ok: true };
 };
