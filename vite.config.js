@@ -129,6 +129,21 @@ const serveProjectFile = (req, res) => {
   fs.createReadStream(file).pipe(res);
 };
 
+// Situs publik boleh memakai studio ini hanya untuk mengambil audio (saat servernya ditolak YouTube).
+const SITE = 'https://lirik-coding-one.vercel.app';
+const allowSite = (req, res) => {
+  if (req.headers.origin !== SITE || !/^\/api\/fetch(\/|$)/.test(req.url)) return false;
+  res.setHeader('Access-Control-Allow-Origin', SITE);
+  res.setHeader('Vary', 'Origin');
+  if (req.method !== 'OPTIONS') return false;
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  res.setHeader('Access-Control-Allow-Private-Network', 'true');
+  res.statusCode = 204;
+  res.end();
+  return true;
+};
+
 const studioApi = () => ({
   name: 'lyric-studio-api',
   configureServer(server) {
@@ -137,6 +152,7 @@ const studioApi = () => ({
     server.middlewares.use((req, res, next) => (req.url.startsWith('/projects/') ? serveProjectFile(req, res) : next()));
     server.middlewares.use(async (req, res, next) => {
       if (!req.url.startsWith('/api/')) return next();
+      if (allowSite(req, res)) return;
       const url = req.url.split('?')[0];
       const dl = url.match(/^\/api\/fetch\/(\w+)\/file$/);
       if (dl && req.method === 'GET') {
@@ -186,8 +202,6 @@ export default defineConfig({
   server: {
     port: 5180,
     strictPort: true,
-    // situs Vercel boleh memakai studio ini untuk mengambil audio saat servernya ditolak YouTube
-    cors: { origin: [/^https?:\/\/(?:(?:[^:]+\.)?localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/, 'https://lirik-coding-one.vercel.app'] },
     fs: { allow: [path.resolve('.')] },
     // jangan reload halaman setiap kali file proyek/indeks ditulis
     watch: { ignored: ['**/public/projects/**', '**/.studio/**', '**/out/**', '**/src/projects.json'] },
