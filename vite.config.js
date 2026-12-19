@@ -75,6 +75,11 @@ const routes = [
   ['POST', /^\/api\/fetch$/, async (req) => core.fetchState(core.startFetch((await readJson(req)).url).token)],
   ['GET', /^\/api\/fetch\/(\w+)$/, (req, t) => core.fetchState(t)],
   ['POST', /^\/api\/fetch\/(\w+)\/cancel$/, (req, t) => core.cancelFetch(t)],
+  // penyelarasan lirik (Whisper) untuk proyek di situs Vercel
+  ['POST', /^\/api\/align$/, async (req) => core.createAlign(await readJson(req))],
+  ['PUT', /^\/api\/align\/(\w+)\/audio$/, async (req, t) => core.runAlign(t, await readRaw(req))],
+  ['GET', /^\/api\/align\/(\w+)$/, (req, t) => core.alignState(t)],
+  ['POST', /^\/api\/align\/(\w+)\/cancel$/, (req, t) => core.cancelAlign(t)],
   // analisis gaya & palet warna dari link video TikTok atau upload contoh
   ['POST', /^\/api\/style-analyze$/, async (req) => core.styleAnalysisState(core.startStyleAnalysis((await readJson(req)).url).token)],
   [
@@ -129,14 +134,14 @@ const serveProjectFile = (req, res) => {
   fs.createReadStream(file).pipe(res);
 };
 
-// Situs publik boleh memakai studio ini hanya untuk mengambil audio (saat servernya ditolak YouTube).
+// Situs publik boleh memakai studio ini hanya untuk mengambil audio & menyelaraskan lirik.
 const SITE = 'https://lirik-coding-one.vercel.app';
 const allowSite = (req, res) => {
-  if (req.headers.origin !== SITE || !/^\/api\/fetch(\/|$)/.test(req.url)) return false;
+  if (req.headers.origin !== SITE || !/^\/api\/(fetch|align)(\/|$)/.test(req.url)) return false;
   res.setHeader('Access-Control-Allow-Origin', SITE);
   res.setHeader('Vary', 'Origin');
   if (req.method !== 'OPTIONS') return false;
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
   res.setHeader('Access-Control-Allow-Private-Network', 'true');
   res.statusCode = 204;
@@ -162,6 +167,17 @@ const studioApi = () => ({
           res.setHeader('Content-Length', fs.statSync(file).size);
           res.setHeader('Cache-Control', 'no-store');
           return fs.createReadStream(file).pipe(res);
+        } catch (e) {
+          return send(res, e.code || 500, { error: String(e.message || e) });
+        }
+      }
+      const clip = url.match(/^\/api\/align\/(\w+)\/clip$/);
+      if (clip && req.method === 'GET') {
+        try {
+          const body = core.takeAlignClip(clip[1]);
+          res.setHeader('Content-Type', 'audio/mpeg');
+          res.setHeader('Cache-Control', 'no-store');
+          return res.end(body);
         } catch (e) {
           return send(res, e.code || 500, { error: String(e.message || e) });
         }

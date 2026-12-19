@@ -62,7 +62,7 @@ const push = async (id) => {
   const sent = {...rec.sent};
   for (const [kind, blob, name] of [
     ['source', rec.sourceBlob, project.sourceName || 'audio.mp3'],
-    ['clip', rec.clipBlob, 'clip.wav'],
+    ['clip', rec.clipBlob, rec.clipBlob?.type === 'audio/mpeg' ? 'clip.mp3' : 'clip.wav'],
   ]) {
     if (!blob) continue;
     const hash = await digest(blob);

@@ -1,5 +1,7 @@
 // "Ambil audio dari link" di situs Vercel: satu permintaan ke /api/fetch-audio yang langsung
 // mengalirkan file. Status disimpan di browser dengan bentuk yang sama seperti studio lokal.
+import {StudioOffline, askStudio} from './studioBridge';
+
 const jobs = new Map();
 
 // Sama dengan studio/fetch.py: "Penyanyi - Judul (Official Video)" → judul & artis.
@@ -16,20 +18,15 @@ const parseTitle = ({track, title, artist}) => {
 };
 
 // Cadangan saat server Vercel ditolak situs asal: studio yang berjalan di komputer pengguna sendiri.
-const STUDIO = 'http://localhost:5180';
 const viaStudio = async (job, url) => {
-  const ask = async (path, init) => {
-    const r = await fetch(STUDIO + path, {...init, signal: job.abort.signal});
-    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `Studio lokal: HTTP ${r.status}`);
-    return r;
-  };
+  const ask = (path, init) => askStudio(path, {...init, signal: job.abort.signal});
   Object.assign(job, {pct: 5, msg: 'Server Vercel ditolak, mencoba lewat studio di komputermu…'});
   let st;
   try {
     const r = await ask('/api/fetch', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({url})});
     st = await r.json();
   } catch (e) {
-    if (!(e instanceof TypeError)) throw e;
+    if (!(e instanceof StudioOffline)) throw e;
     throw new Error(
       'YouTube menolak server Vercel. Di komputer ini, jalankan "npm run studio", lalu klik Ambil MP3 lagi dan izinkan akses jaringan lokal jika browser bertanya. Atau unggah file lagunya.',
     );

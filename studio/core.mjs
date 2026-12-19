@@ -788,3 +788,92 @@ export const logoutUser = (token) => {
   }
   return { ok: true };
 };
+
+// ------------------------------------------------------------------ penyelarasan untuk situs Vercel
+// Situs mengirim audio + lirik; hasil analisis dikembalikan tanpa membuat proyek di studio ini.
+const ALIGN_DIR = path.join(ROOT, '.studio', 'align');
+const aligns = new Map();
+const getAlign = (token) => {
+  const a = aligns.get(token);
+  if (!a) throw httpError(404, 'Penyelarasan tidak ditemukan');
+  return a;
+};
+
+export const createAlign = ({ start, end, lyrics, language, fps, model, name }) => {
+  if ([...aligns.values(), ...jobs.values()].some((j) => j.state === 'running')) throw httpError(409, 'Studio sedang menganalisis lagu lain. Tunggu sampai selesai.');
+  const [s, e] = [Number(start), Number(end)];
+  if (!(s >= 0) || !(e - s >= 3) || e - s > 600) throw httpError(400, 'Potongan lagu tidak valid');
+  if (!Array.isArray(lyrics) || !lyrics.length) throw httpError(400, 'Lirik belum diisi');
+  if (fs.existsSync(ALIGN_DIR)) {
+    for (const d of fs.readdirSync(ALIGN_DIR)) if (!aligns.has(d)) fs.rmSync(path.join(ALIGN_DIR, d), { recursive: true, force: true });
+  }
+  const ext = path.extname(String(name || '')).toLowerCase();
+  const token = crypto.randomBytes(8).toString('hex');
+  const dir = path.join(ALIGN_DIR, token);
+  const project = {
+    start: s,
+    end: e,
+    fps: Number(fps) || 30,
+    lyrics: lyrics.map((l) => ({ text: String(l?.text || '') })),
+    language: /^[a-z]{2}$/.test(language || '') ? language : '',
+    source: `source${AUDIO_EXT.includes(ext) ? ext : '.mp3'}`,
+  };
+  fs.mkdirSync(path.join(dir, 'pub'), { recursive: true });
+  fs.mkdirSync(path.join(dir, 'work'), { recursive: true });
+  writeJson(path.join(dir, 'pub', 'project.json'), project);
+  aligns.set(token, { token, dir, source: project.source, model: ['base', 'small', 'medium'].includes(model) ? model : 'small', state: 'waiting', pct: 1, msg: 'Menerima lagu…', error: '', result: null });
+  return { token };
+};
+
+export const runAlign = (token, buffer) => {
+  const a = getAlign(token);
+  if (a.state !== 'waiting') throw httpError(409, 'Penyelarasan sudah berjalan');
+  fs.writeFileSync(path.join(a.dir, 'work', a.source), buffer);
+  const py = findPython();
+  const pub = path.join(a.dir, 'pub');
+  const log = [];
+  a.state = 'running';
+  a.proc = spawn(py[0], [...py.slice(1), path.join(ROOT, 'studio', 'analyze.py'), pub, path.join(a.dir, 'work'), '--model', a.model], {
+    cwd: ROOT,
+    env: { ...process.env, PYTHONIOENCODING: 'utf-8', PYTHONUNBUFFERED: '1' },
+  });
+  onLines(a.proc, (line) => {
+    const m = line.match(/^@@PROGRESS (\d+) (.*)$/);
+    if (m) Object.assign(a, { pct: +m[1], msg: m[2] });
+    else log.push(line);
+  });
+  a.proc.on('close', (code) => {
+    delete a.proc;
+    if (a.state === 'cancelled') return;
+    try {
+      if (code !== 0) throw new Error(log.filter((l) => !/warn/i.test(l)).slice(-3).join('\n') || `Analisis berhenti (kode ${code})`);
+      const read = (f) => readJson(path.join(pub, f));
+      const { bpm, beatOffset, analysis } = read('project.json');
+      a.result = { timing: read('timing.json'), energy: read('energy.json'), vocal: read('vocal.json'), bpm, beatOffset, analysis };
+      a.state = 'done';
+    } catch (e) {
+      Object.assign(a, { state: 'error', error: e.message });
+    }
+  });
+  return alignState(token);
+};
+export const alignState = (token) => {
+  const { state, pct, msg, error, result } = getAlign(token);
+  return { token, state, pct, msg, error, result };
+};
+// Klip dikirim sekali, lalu file sementaranya dibersihkan.
+export const takeAlignClip = (token) => {
+  const a = getAlign(token);
+  if (a.state !== 'done') throw httpError(409, 'Analisis belum selesai');
+  const clip = fs.readFileSync(path.join(a.dir, 'pub', 'clip.mp3'));
+  aligns.delete(token);
+  fs.rmSync(a.dir, { recursive: true, force: true });
+  return clip;
+};
+export const cancelAlign = (token) => {
+  const a = getAlign(token);
+  a.state = 'cancelled';
+  if (a.proc) killTree(a.proc);
+  aligns.delete(token);
+  return { ok: true };
+};

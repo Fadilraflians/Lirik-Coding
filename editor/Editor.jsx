@@ -1,6 +1,7 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {Player} from '@remotion/player';
 import {LyricVideo} from '../src/engine/LyricVideo';
+import {StudioOffline} from './studioBridge';
 import {loadProject} from '../src/engine/loadProject';
 import {buildLines, evenTiming, timingMatches} from '../src/engine/model';
 import {THEMES} from '../src/engine/themes';
@@ -92,7 +93,12 @@ export default function Editor({id, go, renders, auth}) {
       }
       return j;
     } catch (e) {
-      toast(e.message, 'err');
+      toast(
+        e instanceof StudioOffline
+          ? 'Untuk mencocokkan lirik dengan lagu, jalankan "npm run studio" di komputer ini lalu klik lagi. Timing lirik tidak diubah.'
+          : e.message,
+        'err',
+      );
       return null;
     }
   };
@@ -219,7 +225,7 @@ function EditorInner({data, summary, job, analyze, startFixSync, cancelJob, relo
     lyricsText: lyricsToText(P0.lyrics),
   }));
   const [metaSaved, setMetaSaved] = useState(meta);
-  const [model, setModel] = useState(P0.analysis?.whisperModel || 'small');
+  const [model, setModel] = useState(['base', 'small', 'medium'].includes(P0.analysis?.whisperModel) ? P0.analysis.whisperModel : 'small');
   const [showRender, setShowRender] = useState(false);
   const [showQueue, setShowQueue] = useState(false);
   const [projects, setProjects] = useState([]);
@@ -988,7 +994,9 @@ function EditorInner({data, summary, job, analyze, startFixSync, cancelJob, relo
 
         <Section title="Analisis otomatis" icon="wand">
           <p className="hint">
-            {P0.analysis
+            {P0.analysis?.whisperModel === 'browser-sync'
+              ? 'Timing masih dibagi rata, belum mendengarkan lagu. Klik Perbaiki untuk mencocokkannya.'
+              : P0.analysis
               ? `Terakhir: ${P0.analysis.matchedWords ?? '?'}/${P0.analysis.totalWords ?? '?'} kata terdengar jelas · vokal ${P0.analysis.separation || '?'} · Whisper ${P0.analysis.whisperModel || '?'}.`
               : 'Belum pernah dianalisis.'}
           </p>

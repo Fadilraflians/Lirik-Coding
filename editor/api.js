@@ -8,6 +8,7 @@ import {
   processAudioInBrowser,
 } from '../src/engine/localStore';
 import { cancelCloudFetch, cloudFetchState, isCloudFetch, startCloudFetch, takeCloudFile } from './cloudFetch';
+import { StudioOffline, alignJob, cancelAlign, startAlign } from './studioBridge';
 import { adoptOldAccount, listCloud, pullProject, removeProject, saveProject, uploadVideo, videoUrl } from './cloud';
 
 const isJsonRes = (r) => (r.headers.get('content-type') || '').includes('application/json');
@@ -104,6 +105,44 @@ const authRequest = async (action, body) => {
   return res;
 };
 
+// Dengarkan lagunya lewat Whisper di studio lokal, lalu simpan timing per kata ke proyek cloud.
+const alignWithStudio = async (rec, opts) => {
+  const { project } = rec;
+  const start = Number(project.start) || 0;
+  const len = project.end - start;
+  // Versi lama situs menandai semua proyek "id"; biarkan Whisper mengenali bahasanya sendiri.
+  const language = project.language === 'id' && project.analysis?.whisperModel === 'browser-sync' ? '' : project.language;
+  const full = rec.sourceBlob;
+  const same = (p) => p.start === project.start && p.end === project.end && JSON.stringify(p.lyrics) === JSON.stringify(project.lyrics);
+  return startAlign(
+    rec.id,
+    {
+      audio: full || rec.clipBlob,
+      name: full ? project.sourceName : rec.clipBlob.type === 'audio/mpeg' ? 'clip.mp3' : 'clip.wav',
+      start: full ? start : 0,
+      end: full ? project.end : len,
+      lyrics: project.lyrics,
+      fps: project.fps,
+      language,
+      model: opts?.model,
+    },
+    async (out) => {
+      const cur = await getLocalProject(rec.id);
+      if (!cur?.project || !same(cur.project)) throw new Error('Lirik atau potongan lagu berubah saat analisis berjalan. Klik Perbaiki lagi.');
+      if (!timingMatches(cur.project.lyrics, out.timing)) throw new Error('Hasil analisis tidak cocok dengan lirik.');
+      const { timing, energy, vocal, clipBlob, bpm, beatOffset, analysis } = out;
+      await saveProject({
+        ...cur,
+        timing,
+        energy,
+        vocal,
+        clipBlob,
+        project: { ...cur.project, language, bpm, beatOffset, analysis, clip: 'clip.mp3', status: 'ready', updatedAt: Date.now() },
+      });
+    },
+  );
+};
+
 export const api = {
   env: async () => {
     const r = await fetch('/api/env').catch(() => null);
@@ -142,7 +181,8 @@ export const api = {
     });
     if (!local && !isOwnerUser(user)) throw new Error(`Proyek "${id}" tidak ditemukan`);
     const files = await listCloud().then((c) => c.files, () => []);
-    return withVideo(local ? localProjectSummary(local) : await staticSummary(id), files);
+    const p = local ? { ...localProjectSummary(local), job: alignJob(id) } : await staticSummary(id);
+    return withVideo(p, files);
   },
   create: async (data) => {
     const r = await apiFetch('POST', '/api/projects', data);
@@ -167,7 +207,7 @@ export const api = {
       style: data.style || 'ide-cinema',
       styleRefUrl: data.styleRefUrl || '',
       customTheme: data.customTheme || null,
-      language: data.language || 'id',
+      language: data.language || '',
       ownerId: user?.id || null,
       ownerName: user?.name || '',
       fps: Number(data.fps) || 30,
@@ -260,11 +300,13 @@ export const api = {
     if (r && isJsonRes(r)) return j(r);
     const rec = await getLocalProject(id);
     if (!rec?.project) throw new Error('Analisis ulang proyek bawaan memerlukan server studio lokal.');
+    const firstTime = !rec.clipBlob;
     const start = Number(rec.project.start) || 0;
     const end = Number(rec.project.end) || start + 45;
     const fps = rec.project.fps || 30;
     const t0 = performance.now();
-    const processed = await processAudioInBrowser(rec.sourceBlob || rec.clipBlob, start, end, fps);
+    // Pertama kali: siapkan klip & timing rata dulu supaya proyek langsung bisa dibuka.
+    const processed = firstTime ? await processAudioInBrowser(rec.sourceBlob, start, end, fps) : null;
     if (processed) {
       rec.clipBlob = processed.clipBlob;
       rec.energy = processed.energy;
@@ -275,6 +317,7 @@ export const api = {
     if (!timingMatches(rec.project.lyrics, rec.timing)) {
       rec.timing = evenTiming(rec.project.lyrics, dur);
     }
+    if (!firstTime) return alignWithStudio(rec, opts);
     const totalWords = cleanLyrics(rec.project.lyrics).reduce((a, l) => a + splitWords(l.text).length, 0);
     rec.project.status = 'ready';
     rec.project.clip = 'clip.wav';
@@ -284,20 +327,25 @@ export const api = {
       seconds: Math.round((performance.now() - t0) / 100) / 10,
       separation: 'browser-audio',
       whisperModel: 'browser-sync',
-      matchedWords: totalWords,
+      matchedWords: 0,
       totalWords,
     };
     await saveProject(rec);
-    return { state: 'done', progress: 1, step: 'Selesai di browser' };
+    return alignWithStudio(rec, opts).catch((e) => {
+      const why = e instanceof StudioOffline ? 'Jalankan "npm run studio" di komputer ini, lalu klik Perbaiki.' : e.message;
+      window.dispatchEvent(new CustomEvent('ls-cloud-error', { detail: `Timing lirik baru dibagi rata, belum mengikuti lagu. ${why}` }));
+      return { state: 'done', pct: 100, msg: 'Timing dibagi rata' };
+    });
   },
   job: async (id) => {
     const r = await apiFetch('GET', `/api/projects/${id}/job`);
     if (r && isJsonRes(r)) return j(r);
+    if (alignJob(id)) return alignJob(id);
     const rec = await getLocalProject(id);
     if (rec?.project) return { state: 'done', progress: 1, step: 'Selesai di browser', status: rec.project.status || 'ready' };
     throw new Error('Server studio lokal tidak aktif.');
   },
-  cancelJob: (id) => json('POST', `/api/projects/${id}/job/cancel`),
+  cancelJob: async (id) => (alignJob(id) ? cancelAlign(id) : json('POST', `/api/projects/${id}/job/cancel`)),
   timing: async (id) => {
     const r = await apiFetch('GET', `/api/projects/${id}/timing`);
     if (r && r.ok && isJsonRes(r)) return r.json();
