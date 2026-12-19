@@ -15,6 +15,36 @@ const parseTitle = ({track, title, artist}) => {
   return {title: t, artist: a};
 };
 
+// Cadangan saat server Vercel ditolak situs asal: studio yang berjalan di komputer pengguna sendiri.
+const STUDIO = 'http://localhost:5180';
+const viaStudio = async (job, url) => {
+  const ask = async (path, init) => {
+    const r = await fetch(STUDIO + path, {...init, signal: job.abort.signal});
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `Studio lokal: HTTP ${r.status}`);
+    return r;
+  };
+  Object.assign(job, {pct: 5, msg: 'Server Vercel ditolak, mencoba lewat studio di komputermu…'});
+  let st;
+  try {
+    const r = await ask('/api/fetch', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({url})});
+    st = await r.json();
+  } catch (e) {
+    if (!(e instanceof TypeError)) throw e;
+    throw new Error(
+      'YouTube menolak server Vercel. Di komputer ini, jalankan "npm run studio", lalu klik Ambil MP3 lagi dan izinkan akses jaringan lokal jika browser bertanya. Atau unggah file lagunya.',
+    );
+  }
+  while (st.state === 'running') {
+    Object.assign(job, {pct: st.pct, msg: st.msg});
+    await new Promise((r) => setTimeout(r, 700));
+    st = await (await ask(`/api/fetch/${st.token}`)).json();
+  }
+  if (st.state !== 'done') throw new Error(st.error || 'Unduhan dibatalkan');
+  const blob = await (await ask(`/api/fetch/${st.token}/file`)).blob();
+  job.file = new File([blob], st.result.name, {type: 'audio/mpeg'});
+  Object.assign(job, {state: 'done', pct: 100, result: st.result});
+};
+
 const run = async (job, url, headers) => {
   // Server belum mengirim apa pun selama mengunduh dari situs asal; tampilkan kemajuan perkiraan.
   const tick = setInterval(() => (job.pct = Math.min(70, job.pct + 2)), 700);
@@ -28,6 +58,7 @@ const run = async (job, url, headers) => {
     clearInterval(tick);
     if (!r.ok) {
       const body = await r.json().catch(() => ({}));
+      if (body.blocked) return await viaStudio(job, url);
       throw new Error(body.error || (r.status === 504 ? 'Pengambilan terlalu lama. Coba video yang lebih pendek.' : `HTTP ${r.status}`));
     }
     const meta = JSON.parse(decodeURIComponent(r.headers.get('x-audio-meta') || '%7B%7D'));

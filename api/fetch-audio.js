@@ -35,10 +35,10 @@ const ytdlp = () => {
   return tool;
 };
 
+// YouTube dkk. sering menolak alamat server cloud; klien lalu beralih ke studio lokal.
+const isBlocked = (stderr) => /not a bot|HTTP Error 429|IP address is blocked/i.test(stderr);
 const explain = (stderr) => {
-  if (/not a bot|HTTP Error 429|IP address is blocked/i.test(stderr)) {
-    return 'Situs asal menolak permintaan dari server Vercel. Ambil link ini lewat studio lokal (npm run studio) atau unggah file lagunya.';
-  }
+  if (isBlocked(stderr)) return 'Situs asal menolak permintaan dari server Vercel.';
   if (/private|login|sign in|confirm your age/i.test(stderr)) return 'Video ini privat / butuh login / dibatasi umur. Coba link lain atau unggah file.';
   if (/unavailable|not available|removed|404/i.test(stderr)) return 'Video tidak tersedia (dihapus atau diblokir di wilayah server).';
   return 'Gagal mengambil audio dari link ini. Coba link lain atau unggah file lagunya.';
@@ -49,7 +49,7 @@ const run = (bin, args) =>
     execFile(bin, args, {timeout: 200_000, maxBuffer: 32 * 1024 * 1024, env: {PATH: process.env.PATH, HOME: os.tmpdir()}}, (err, stdout, stderr) => {
       if (!err) return resolve(stdout);
       console.error('yt-dlp:', stderr || err.message);
-      reject(fail(422, explain(stderr)));
+      reject(Object.assign(fail(422, explain(stderr)), {blocked: isBlocked(stderr)}));
     });
   });
 
@@ -93,7 +93,7 @@ module.exports = async function handler(req, res) {
     if (res.headersSent) return res.destroy(error);
     res.statusCode = error.status || 500;
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
-    res.end(JSON.stringify({error: error.status ? error.message : 'Server gagal menyiapkan pengambil audio. Coba lagi sebentar.'}));
+    res.end(JSON.stringify({error: error.status ? error.message : 'Server gagal menyiapkan pengambil audio. Coba lagi sebentar.', blocked: error.blocked}));
   } finally {
     if (dir) await fsp.rm(dir, {recursive: true, force: true});
   }

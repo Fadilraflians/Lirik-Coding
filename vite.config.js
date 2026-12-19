@@ -186,6 +186,8 @@ export default defineConfig({
   server: {
     port: 5180,
     strictPort: true,
+    // situs Vercel boleh memakai studio ini untuk mengambil audio saat servernya ditolak YouTube
+    cors: { origin: [/^https?:\/\/(?:(?:[^:]+\.)?localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/, 'https://lirik-coding-one.vercel.app'] },
     fs: { allow: [path.resolve('.')] },
     // jangan reload halaman setiap kali file proyek/indeks ditulis
     watch: { ignored: ['**/public/projects/**', '**/.studio/**', '**/out/**', '**/src/projects.json'] },
