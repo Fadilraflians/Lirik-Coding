@@ -8,6 +8,8 @@ import {
   processAudioInBrowser,
 } from '../src/engine/localStore';
 import { cancelCloudFetch, cloudFetchState, isCloudFetch, startCloudFetch, takeCloudFile } from './cloudFetch';
+import { cancelCloudRender, clearCloudRenders, cloudRenders, renderedVideo, startCloudRender } from './cloudRender';
+import { loadProject } from '../src/engine/loadProject';
 import { StudioOffline, alignJob, cancelAlign, startAlign } from './studioBridge';
 import { adoptOldAccount, listCloud, pullProject, removeProject, saveProject, uploadVideo, videoUrl } from './cloud';
 
@@ -386,11 +388,23 @@ export const api = {
   renders: async () => {
     const r = await fetch('/api/renders').catch(() => null);
     if (r && r.ok && isJsonRes(r)) return r.json();
-    return [];
+    return cloudRenders();
   },
-  render: (id, opts) => json('POST', '/api/renders', { id, ...opts }),
-  cancelRender: (rid) => json('POST', `/api/renders/${rid}/cancel`),
-  clearRenders: () => json('POST', '/api/renders/clear'),
+  render: async (id, opts) => {
+    const r = await apiFetch('POST', '/api/renders', { id, ...opts });
+    if (r && isJsonRes(r)) return j(r);
+    const data = await loadProject(id, String(Date.now()));
+    return startCloudRender(data, opts || {}, (video) =>
+      uploadVideo(id, video).catch((e) =>
+        window.dispatchEvent(new CustomEvent('ls-cloud-error', { detail: `MP4 terunduh, tetapi gagal disimpan ke cloud: ${e.message}` })),
+      ),
+    );
+  },
+  cancelRender: async (rid) => (await cancelCloudRender(rid)) || json('POST', `/api/renders/${rid}/cancel`),
+  clearRenders: async () => {
+    const r = await apiFetch('POST', '/api/renders/clear');
+    return r && isJsonRes(r) ? j(r) : clearCloudRenders();
+  },
   open: (file) => json('POST', '/api/open', { file }),
   uploadVideo,
   // unduh MP4 yang tersimpan di cloud
@@ -403,8 +417,10 @@ export const api = {
   },
   downloadVideo: (file) => {
     const name = String(file || '').replace(/^out[\\/]/, '');
+    const video = renderedVideo(name);
     const a = document.createElement('a');
-    a.href = `/api/out/${encodeURIComponent(name)}?t=${Date.now()}`;
+    a.href = video ? URL.createObjectURL(video) : `/api/out/${encodeURIComponent(name)}?t=${Date.now()}`;
+    if (video) setTimeout(() => URL.revokeObjectURL(a.href), 60000);
     a.download = name;
     document.body.appendChild(a);
     a.click();

@@ -35,6 +35,17 @@ export const RemotionRoot = () => (
         />
       ))}
     </Folder>
+    {/* Dipakai studio untuk merender proyek dari situs Vercel (--props & --public-dir sementara). */}
+    <Composition
+      id="CloudRender"
+      component={LyricVideo}
+      width={1080}
+      height={1920}
+      fps={30}
+      durationInFrames={30}
+      defaultProps={{projectId: 'cloud'}}
+      calculateMetadata={calculateMetadata}
+    />
     <Folder name="Contoh">
       <Composition id="HelloWorld" component={HelloWorld} durationInFrames={150} fps={30} width={1920} height={1080} />
     </Folder>

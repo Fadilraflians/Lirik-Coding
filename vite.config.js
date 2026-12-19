@@ -59,7 +59,7 @@ const routes = [
   ['GET', /^\/api\/projects\/([\w-]+)\/timing$/, (req, id) => core.getTiming(id)],
   ['POST', /^\/api\/projects\/([\w-]+)\/timing$/, async (req, id) => core.saveTiming(id, (await readJson(req)).timing)],
   ['POST', /^\/api\/projects\/([\w-]+)\/still$/, async (req, id) => core.renderStill(id, (await readJson(req)).frame)],
-  ['GET', /^\/api\/renders$/, () => core.renders],
+  ['GET', /^\/api\/renders$/, () => core.renders.filter((r) => !r.cloud)],
   [
     'POST',
     /^\/api\/renders$/,
@@ -80,6 +80,11 @@ const routes = [
   ['PUT', /^\/api\/align\/(\w+)\/audio$/, async (req, t) => core.runAlign(t, await readRaw(req))],
   ['GET', /^\/api\/align\/(\w+)$/, (req, t) => core.alignState(t)],
   ['POST', /^\/api\/align\/(\w+)\/cancel$/, (req, t) => core.cancelAlign(t)],
+  // render MP4 untuk proyek di situs Vercel
+  ['POST', /^\/api\/cloud-render$/, async (req) => core.createCloudRender(await readJson(req))],
+  ['PUT', /^\/api\/cloud-render\/(\w+)\/audio$/, async (req, t) => core.runCloudRender(t, await readRaw(req))],
+  ['GET', /^\/api\/cloud-render\/(\w+)$/, (req, t) => core.cloudRenderState(t)],
+  ['POST', /^\/api\/cloud-render\/(\w+)\/cancel$/, (req, t) => core.cancelRender(t)],
   // analisis gaya & palet warna dari link video TikTok atau upload contoh
   ['POST', /^\/api\/style-analyze$/, async (req) => core.styleAnalysisState(core.startStyleAnalysis((await readJson(req)).url).token)],
   [
@@ -134,10 +139,10 @@ const serveProjectFile = (req, res) => {
   fs.createReadStream(file).pipe(res);
 };
 
-// Situs publik boleh memakai studio ini hanya untuk mengambil audio & menyelaraskan lirik.
+// Situs publik boleh memakai studio ini hanya untuk mengambil audio, menyelaraskan lirik & merender MP4.
 const SITE = 'https://lirik-coding-one.vercel.app';
 const allowSite = (req, res) => {
-  if (req.headers.origin !== SITE || !/^\/api\/(fetch|align)(\/|$)/.test(req.url)) return false;
+  if (req.headers.origin !== SITE || !/^\/api\/(fetch|align|cloud-render)(\/|$)/.test(req.url)) return false;
   res.setHeader('Access-Control-Allow-Origin', SITE);
   res.setHeader('Vary', 'Origin');
   if (req.method !== 'OPTIONS') return false;
@@ -171,11 +176,12 @@ const studioApi = () => ({
           return send(res, e.code || 500, { error: String(e.message || e) });
         }
       }
-      const clip = url.match(/^\/api\/align\/(\w+)\/clip$/);
+      const clip = url.match(/^\/api\/(align|cloud-render)\/(\w+)\/(?:clip|file)$/);
       if (clip && req.method === 'GET') {
         try {
-          const body = core.takeAlignClip(clip[1]);
-          res.setHeader('Content-Type', 'audio/mpeg');
+          const isClip = clip[1] === 'align';
+          const body = isClip ? core.takeAlignClip(clip[2]) : core.takeCloudRender(clip[2]);
+          res.setHeader('Content-Type', isClip ? 'audio/mpeg' : 'video/mp4');
           res.setHeader('Cache-Control', 'no-store');
           return res.end(body);
         } catch (e) {

@@ -337,7 +337,7 @@ export function useRenders() {
                   api.downloadVideo(r.file);
                   toast(`Video selesai & mulai diunduh: ${r.file}`, 'ok', {label: 'Unduh lagi', run: () => api.downloadVideo(r.file)});
                 } else {
-                  toast(`Video berhasil disimpan di ${r.file}!`, 'ok', {label: 'Download', run: () => api.downloadVideo(r.file)});
+                  toast(r.cloud ? `Video ${r.file} selesai!` : `Video berhasil disimpan di ${r.file}!`, 'ok', {label: 'Download', run: () => api.downloadVideo(r.file)});
                 }
               } else if (old && ['queued', 'rendering'].includes(old) && r.state === 'error') {
                 autoDlRef.current.delete(r.rid);
@@ -430,9 +430,11 @@ export function RenderQueue({renders, onClose}) {
                 <button className="accent small" onClick={() => api.downloadVideo(r.file)}>
                   <Icon name="download" size={14} /> Download MP4
                 </button>
-                <button className="ghost small" onClick={() => api.open(r.file).catch((e) => toast(e.message, 'err'))}>
-                  <Icon name="folder" size={14} /> Folder
-                </button>
+                {r.cloud ? null : (
+                  <button className="ghost small" onClick={() => api.open(r.file).catch((e) => toast(e.message, 'err'))}>
+                    <Icon name="folder" size={14} /> Folder
+                  </button>
+                )}
               </div>
             ) : null}
             {r.state === 'error' ? <pre className="rq-err">{r.error}</pre> : null}

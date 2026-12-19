@@ -454,7 +454,7 @@ const pump = (onEvent) => {
   writeIndex();
   r.state = 'rendering';
   r.startedAt = Date.now();
-  const args = ['remotion', 'render', 'src/index.jsx', r.id, r.file, '--codec=h264', `--crf=${r.crf}`, '--concurrency=1'];
+  const args = ['remotion', 'render', 'src/index.jsx', r.comp || r.id, r.file, '--codec=h264', `--crf=${r.crf}`, '--concurrency=1', ...(r.args || [])];
   if (r.scale && r.scale !== 1) args.push(`--scale=${r.scale}`);
   renderProc = npx(args);
   const log = [];
@@ -539,7 +539,7 @@ export const cancelRender = (rid) => {
   return { ok: true };
 };
 export const clearRenders = () => {
-  for (let i = renders.length - 1; i >= 0; i--) if (!['queued', 'rendering'].includes(renders[i].state)) renders.splice(i, 1);
+  for (let i = renders.length - 1; i >= 0; i--) if (!renders[i].cloud && !['queued', 'rendering'].includes(renders[i].state)) renders.splice(i, 1);
   return { ok: true };
 };
 
@@ -876,4 +876,76 @@ export const cancelAlign = (token) => {
   if (a.proc) killTree(a.proc);
   aligns.delete(token);
   return { ok: true };
+};
+
+// ------------------------------------------------------------------ render MP4 untuk situs Vercel
+// Data proyek dari situs ditaruh di folder publik sementara; ikut antrean render yang sama.
+const CLOUD_RENDER_DIR = path.join(ROOT, '.studio', 'cloud-render');
+const getCloudRender = (rid) => {
+  const r = renders.find((x) => x.cloud && x.rid === rid);
+  if (!r) throw httpError(404, 'Render tidak ditemukan');
+  return r;
+};
+const dropCloudRender = (r) => {
+  const i = renders.indexOf(r);
+  if (i >= 0) renders.splice(i, 1);
+  fs.rmSync(r.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+};
+export const createCloudRender = ({ project, timing, energy, vocal, clipName, crf, scale }) => {
+  const [start, end, fps] = [Number(project?.start), Number(project?.end), Number(project?.fps) || 30];
+  if (!(end - start >= 1) || end - start > 600 || !Array.isArray(project.lyrics)) throw httpError(400, 'Data proyek tidak valid');
+  if (fs.existsSync(CLOUD_RENDER_DIR)) {
+    for (const d of fs.readdirSync(CLOUD_RENDER_DIR)) {
+      if (!renders.some((r) => r.cloud && r.rid === d)) fs.rmSync(path.join(CLOUD_RENDER_DIR, d), { recursive: true, force: true });
+    }
+  }
+  const rid = crypto.randomBytes(8).toString('hex');
+  const dir = path.join(CLOUD_RENDER_DIR, rid);
+  const data = path.join(dir, 'public', 'projects', 'cloud');
+  const clip = clipName === 'clip.wav' ? 'clip.wav' : 'clip.mp3';
+  fs.mkdirSync(data, { recursive: true });
+  writeJson(path.join(data, 'project.json'), { ...project, start, end, fps, clip });
+  for (const [f, v] of Object.entries({ timing, energy, vocal })) if (v) writeJson(path.join(data, `${f}.json`), v, false);
+  writeJson(path.join(dir, 'props.json'), { projectId: 'cloud' });
+  const rel = (f) => path.relative(ROOT, path.join(dir, f)).replace(/\\/g, '/');
+  renders.push({
+    rid,
+    id: `cloud:${rid}`,
+    comp: 'CloudRender',
+    args: [`--props=${rel('props.json')}`, `--public-dir=${rel('public')}`],
+    cloud: true,
+    dir,
+    clip: path.join(data, clip),
+    title: String(project.title || ''),
+    file: rel('video.mp4'),
+    crf: Math.max(1, Math.min(51, +crf || 18)),
+    scale: Math.max(0.25, Math.min(1, +scale || 1)),
+    state: 'uploading',
+    frame: 0,
+    total: Math.round((end - start) * fps),
+    encoded: 0,
+    startedAt: 0,
+    finishedAt: 0,
+    error: '',
+  });
+  return { rid };
+};
+export const runCloudRender = (rid, buffer) => {
+  const r = getCloudRender(rid);
+  if (r.state !== 'uploading') throw httpError(409, 'Render sudah berjalan');
+  fs.writeFileSync(r.clip, buffer);
+  r.state = 'queued';
+  pump();
+  return cloudRenderState(rid);
+};
+export const cloudRenderState = (rid) => {
+  const { state, frame, total, encoded, startedAt, finishedAt, error } = getCloudRender(rid);
+  return { rid, state, frame, total, encoded, startedAt, finishedAt, error };
+};
+export const takeCloudRender = (rid) => {
+  const r = getCloudRender(rid);
+  if (r.state !== 'done') throw httpError(409, 'Render belum selesai');
+  const video = fs.readFileSync(path.join(ROOT, r.file));
+  dropCloudRender(r);
+  return video;
 };

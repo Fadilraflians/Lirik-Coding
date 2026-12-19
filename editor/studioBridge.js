@@ -1,5 +1,5 @@
 // Studio lokal (npm run studio) di komputer pengguna, dipakai situs Vercel untuk pekerjaan
-// yang butuh Python: mengambil audio YouTube & menyelaraskan lirik dengan Whisper.
+// yang tidak bisa di Vercel: mengambil audio YouTube, menyelaraskan lirik, merender MP4.
 const STUDIO = 'http://localhost:5180';
 
 export class StudioOffline extends Error {}
@@ -9,7 +9,7 @@ export const askStudio = async (path, init) => {
   try {
     r = await fetch(STUDIO + path, init);
   } catch (e) {
-    if (e instanceof TypeError) throw new StudioOffline('Studio lokal tidak aktif');
+    if (e instanceof TypeError) throw new StudioOffline('Studio lokal belum menyala. Jalankan "npm run studio" di komputer ini, lalu klik lagi.');
     throw e;
   }
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `Studio lokal: HTTP ${r.status}`);
