@@ -1,6 +1,7 @@
 // Sinkronisasi proyek & file akun ke cloud (Neon + Vercel Blob) lewat /api/cloud.
 // IndexedDB tetap menjadi salinan kerja; perubahan didorong di latar belakang.
 import {uploadPresigned} from '@vercel/blob/client';
+import {kebab} from '../src/engine/model';
 import {deleteLocalProject, getLocalProject, listLocalProjects, patchLocalProject, saveLocalProject} from '../src/engine/localStore';
 
 const token = () => localStorage.getItem('ls_auth_token') || '';
@@ -28,7 +29,9 @@ const q = encodeURIComponent;
 
 const uploadFile = async (id, kind, file, name, onProgress) => {
   const ext = (/\.([a-z0-9]{1,5})$/i.exec(name)?.[1] || 'bin').toLowerCase();
-  const pathname = `users/${userId()}/${id}/${kind}-${crypto.randomUUID()}.${ext}`;
+  const key = `users/${userId()}/${id}/${kind}-${crypto.randomUUID()}`;
+  // ruas terakhir = nama file saat MP4 diunduh
+  const pathname = kind === 'video' ? `${key}/${kebab(name.replace(/\.mp4$/i, ''))}.mp4` : `${key}.${ext}`;
   await uploadPresigned(pathname, file, {
     access: 'private',
     handleUploadUrl: '/api/cloud/upload',

@@ -1,6 +1,7 @@
 // Lyric Video Studio — logika inti (dipakai server editor / vite.config.js DAN CLI studio/cli.mjs)
 import { spawn, spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
+import os from 'node:os';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -454,7 +455,7 @@ const pump = (onEvent) => {
   writeIndex();
   r.state = 'rendering';
   r.startedAt = Date.now();
-  const args = ['remotion', 'render', 'src/index.jsx', r.comp || r.id, r.file, '--codec=h264', `--crf=${r.crf}`, '--concurrency=1', ...(r.args || [])];
+  const args = ['remotion', 'render', 'src/index.jsx', r.comp || r.id, r.file, '--codec=h264', `--crf=${r.crf}`, `--concurrency=${r.cloud && os.freemem() > 3 * 2 ** 30 ? 3 : 1}`, ...(r.args || [])];
   if (r.scale && r.scale !== 1) args.push(`--scale=${r.scale}`);
   renderProc = npx(args);
   const log = [];
@@ -894,6 +895,10 @@ const dropCloudRender = (r) => {
 export const createCloudRender = ({ project, timing, energy, vocal, clipName, crf, scale }) => {
   const [start, end, fps] = [Number(project?.start), Number(project?.end), Number(project?.fps) || 30];
   if (!(end - start >= 1) || end - start > 600 || !Array.isArray(project.lyrics)) throw httpError(400, 'Data proyek tidak valid');
+  // buang render batal/gagal, dan yang hasilnya tidak pernah diambil (tab ditutup)
+  for (const r of renders.filter((x) => x.cloud && x.finishedAt)) {
+    if (r.state !== 'done' || Date.now() - r.finishedAt > 3600000) dropCloudRender(r);
+  }
   if (fs.existsSync(CLOUD_RENDER_DIR)) {
     for (const d of fs.readdirSync(CLOUD_RENDER_DIR)) {
       if (!renders.some((r) => r.cloud && r.rid === d)) fs.rmSync(path.join(CLOUD_RENDER_DIR, d), { recursive: true, force: true });
