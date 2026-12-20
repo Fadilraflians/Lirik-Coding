@@ -4306,3 +4306,22 @@ button:disabled {
 .auth-remember:hover {
   color: var(--text);
 }
+
+/* ---- HP: cegah isi kartu & judul proyek keluar layar ---- */
+@media (max-width: 600px) {
+  .gx-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .gx-card {
+    min-width: 0;
+  }
+  .sw-btn {
+    width: 100%;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .sw-text small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
